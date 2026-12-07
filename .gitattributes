@@ -1,0 +1,7 @@
+# Normalisasi line ending: simpan LF di repo, checkout sesuai OS
+* text=auto
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.py text eol=lf

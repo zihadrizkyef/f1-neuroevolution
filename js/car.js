@@ -1,0 +1,119 @@
+// ───────────────────────────── mobil: sensor & fisika ─────────────────────────────
+// Satu mobil: baca sensor → otak → gaya ban (bicycle model + friction circle)
+// → integrasi posisi → bekas ban → deteksi keluar aspal.
+(function (RA) {
+"use strict";
+
+const { NIN, SENSE_ANG, SENSE_LEN, CAR_SCALE, PH } = RA.CFG;
+const { clamp } = RA.util;
+const { isTrack } = RA.Track;
+
+// sensor: 5 jarak dinding + kecepatan maju, slip, laju putar
+function sense(car) {
+  const s = new Float32Array(NIN);
+  for (let i = 0; i < SENSE_ANG.length; i++) {
+    const a = car.psi + SENSE_ANG[i];
+    const dx = Math.cos(a), dy = Math.sin(a);
+    let hit = SENSE_LEN;
+    for (let d = 5; d <= SENSE_LEN; d += 5) {
+      if (!isTrack(car.x + dx * d, car.y + dy * d)) { hit = d; break; }
+    }
+    s[i] = 1 - hit / SENSE_LEN;
+  }
+  s[5] = clamp(car.vx / 4, -1, 1);        // kecepatan maju
+  s[6] = clamp(car.vy / 1.5, -1, 1);      // kecepatan samping (slip)
+  s[7] = clamp(car.r / .05, -1, 1);       // laju putar
+  return s;
+}
+
+// sink gambar bekas ban; dipasang main.js → Render.skid
+const Car = { sense, step, onSkid: null };
+RA.Car = Car;
+
+function step(car) {
+  const inp = sense(car);
+  car.sensors = inp;
+  const out = RA.Brain.forward(car.brain, inp);
+
+  const throttle = (out[0] + 1) * .5;   // 0..1
+  const brake = (out[1] + 1) * .5;      // 0..1
+  const steer = out[2];                 // -1..1
+
+  const spd = Math.hypot(car.vx, car.vy);
+  const delta = steer * PH.maxSteer / (1 + .05 * spd * spd);
+  car.act = { gas: throttle, brake, steer, delta };
+
+  // ── gaya longitudinal (mobil hanya bisa maju; tidak ada gigi mundur)
+  let Flong = throttle * PH.engine;
+  if (car.vx > .02) Flong -= brake * PH.brakeF;      // rem hanya memperlambat
+
+  // rem membebani roda depan, gas membebani roda belakang
+  let FxF = 0, FxR = 0;
+  if (Flong < 0) { FxF = Flong * .55; FxR = Flong * .45; }
+  else FxR = Flong;
+
+  // perpindahan beban memanjang
+  const FzF = .5 * PH.m * PH.G0 - PH.m * Flong * PH.h / PH.L;
+  const FzR = PH.m * PH.G0 - FzF;
+
+  const capF = PH.mu * FzF, capR = PH.mu * FzR;
+  // brake-by-wire F1: gaya rem per as dibatasi grip as itu (biar tidak ngunci total)
+  FxF = clamp(FxF, -capF * .95, capF * .95);
+  const capFyF = Math.sqrt(Math.max(0, capF * capF - FxF * FxF));
+  const capFyR = Math.sqrt(Math.max(0, capR * capR - FxR * FxR));
+
+  // slip angle (sudut antara arah roda dan arah gerak)
+  const vxs = (Math.abs(car.vx) < .15 ? .15 : Math.abs(car.vx)) * (car.vx < 0 ? -1 : 1);
+  const aF = Math.atan2(car.vy + PH.lf * car.r, vxs) - delta;
+  const aR = Math.atan2(car.vy - PH.lr * car.r, vxs);
+
+  const gripScale = Math.min(1, spd / .3);
+  const FyF = clamp(-PH.Cf * aF, -capFyF, capFyF) * gripScale;
+  const FyR = clamp(-PH.Cr * aR, -capFyR, capFyR) * gripScale;
+
+  const resLong = PH.drag * car.vx * Math.abs(car.vx) + PH.roll * car.vx;
+  const Fx = FxR + FxF - FyF * Math.sin(delta) - resLong;
+  const Fy = FyF * Math.cos(delta) + FyR;
+
+  const ax = Fx / PH.m + car.vy * car.r;
+  const ay = Fy / PH.m - car.vx * car.r;
+  const rdot = (PH.lf * FyF * Math.cos(delta) - PH.lr * FyR) / PH.Iz;
+
+  const cs = Math.cos(car.psi), sn = Math.sin(car.psi);
+  const vX = car.vx * cs - car.vy * sn;
+  const vY = car.vx * sn + car.vy * cs;
+
+  car.vx += ax; car.vy += ay; car.r += rdot;
+  if (car.vx < 0) car.vx = 0;             // kunci arah: tidak bisa bergerak mundur
+  if (spd < .25) { car.vy *= .88; car.r *= .9; }
+  car.psi += car.r;
+  car.x += vX; car.y += vY;
+  car.spd = Math.hypot(car.vx, car.vy);
+  car.slip = Math.abs(Math.atan2(car.vy, Math.abs(car.vx) + .001));
+
+  // ── bekas ban saat kehilangan traksi
+  if (car.slip > .10 && car.spd > .15) {
+    const c = Math.cos(car.psi), s = Math.sin(car.psi);
+    for (let i = 0; i < 2; i++) {
+      const lx = -6 * CAR_SCALE, ly = (i ? 4.5 : -4.5) * CAR_SCALE;
+      const wx = car.x + lx * c - ly * s, wy = car.y + lx * s + ly * c;
+      const p = car.marks[i];
+      if (p) Car.onSkid(p.x, p.y, wx, wy);
+      car.marks[i] = { x: wx, y: wy };
+    }
+  } else {
+    car.marks[0] = car.marks[1] = null;
+  }
+
+  // ── keluar aspal → mati
+  const body = [[11, 0], [-11, 0], [7, 5.5], [7, -5.5], [-7, 5.5], [-7, -5.5]];
+  for (const [lx, ly] of body) {
+    const bx = lx * CAR_SCALE, by = ly * CAR_SCALE;
+    if (!isTrack(car.x + bx * cs - by * sn, car.y + bx * sn + by * cs)) {
+      car.alive = false;
+      return;
+    }
+  }
+}
+
+})(window.RA = window.RA || {});

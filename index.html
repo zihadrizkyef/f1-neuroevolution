@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Racing AI — Bot Belajar Nyetir Sendiri</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Racing AI</h1>
+      <span class="sub">4 mobil · 1 lintasan · otaknya belajar sendiri</span>
+    </div>
+    <div class="global">
+      <div class="gstat"><div class="k">Generasi</div><div class="v" id="hGen">1</div></div>
+      <div class="gstat" id="statLap"><div class="k">Lap Rekor</div><div class="v" id="hLap">—</div></div>
+      <div class="gstat"><div class="k">Hidup</div><div class="v" id="hAlive">4/4</div></div>
+      <div class="sparkbox">
+        <div class="k">Jarak terbaik / generasi</div>
+        <canvas id="spark" width="336" height="68"></canvas>
+      </div>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas id="c" width="960" height="640"></canvas>
+  </div>
+
+  <div class="ctrl">
+    <button id="bPause">⏸ Pause</button>
+    <span class="sep"></span>
+    <span class="lbl">Kecepatan</span>
+    <button class="spd" data-s="1">1×</button>
+    <button class="spd on" data-s="4">4×</button>
+    <button class="spd" data-s="10">10×</button>
+    <button class="spd" data-s="25">25×</button>
+    <span class="sep"></span>
+    <button id="bSense">Sensor: on</button>
+    <button id="bReset">Reset</button>
+  </div>
+
+  <!-- Kartu status tiap mobil diisi otomatis oleh js/main.js -->
+  <section class="huds" id="huds" aria-label="Status tiap mobil"></section>
+
+  <div class="docs">
+    <div class="note">
+      <b>Cara baca:</b> panah depan = gas, panah samping = belok.
+      <b style="color:#22c55e">hijau</b> pelan, <b style="color:#f59e0b">kuning</b> sedang,
+      <b style="color:#ef4444">merah</b> mentok. Lampu rem = mengerem; bekas ban = kehilangan traksi.
+      Mobil hanya maju — tidak ada gigi mundur. Garis putus-putus di aspal = checkpoint;
+      <b style="color:#facc15">kuning berkedip</b> = rekornya baru dipecahkan.
+      <br><b>Spesifikasi F1:</b> 0–100 km/j 2,4 s · top 360 km/j · rem 4,8 g · grip 5 g.
+    </div>
+    <div class="reward">
+      <h2>Reward bot</h2>
+      <ul>
+        <li><b>Lewati ruas garis tengah = +1.</b></li>
+        <li><b>Makin cepat lap, makin bagus.</b> Waktu sektor &amp; lap dibandingkan dengan rekor — makin cepat, bonus makin besar.</li>
+        <li><b>Makin jauh, makin bagus.</b> Mobil berhenti begitu keluar aspal atau kehabisan 5.200 langkah.</li>
+        <li>Tiap mobil punya otak sendiri, jadi keempatnya bisa saling menyalip.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="save" id="saveNote"></div>
+</div>
+
+<!-- Urutan load penting: konfigurasi → trek → otak → mobil → simulasi → storage → render → main -->
+<script src="js/config.js"></script>
+<script src="js/track.js"></script>
+<script src="js/brain.js"></script>
+<script src="js/car.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/render.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
