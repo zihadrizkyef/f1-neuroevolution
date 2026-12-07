@@ -169,7 +169,8 @@ render, dan evolusi selalu sinkron.
   di `main.js` bila menambah metrik.
 - Tiap kartu menampilkan `Lap Terbaik` (`state.carBestLap[i]`), `Lap Sekarang`
   (stopwatch `stepCount - car.lapStartStep`), `Lap Terakhir` (`state.carLastLap[i]`),
-  `Jarak`, `Sektor` (`car.cpPtr`), dan `Km/j`. Kartu diberi class `.lead` untuk
+  `Jarak`, `Reward` (`car.dist + car.bonus`, poin generasi berjalan), `Sektor`
+  (`car.cpPtr`), dan `Km/j`. Kartu diberi class `.lead` untuk
   pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat rekor lap mobil itu
   dipecahkan (`state.carLapFlash[i] > 0`).
 - `hLap` = rekor lap global (berkedip lewat class `.flash` pada `#statLap` saat

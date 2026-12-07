@@ -45,6 +45,7 @@ const cards = COLORS.map((color, i) => {
       '<div class="cs"><div class="k">Lap Sekarang</div><div class="v" data-f="cur">—</div></div>' +
       '<div class="cs"><div class="k">Lap Terakhir</div><div class="v" data-f="last">—</div></div>' +
       '<div class="cs"><div class="k">Jarak</div><div class="v" data-f="dist">0.00 <small>lap</small></div></div>' +
+      '<div class="cs"><div class="k">Reward</div><div class="v" data-f="reward">0 <small>poin</small></div></div>' +
       '<div class="cs"><div class="k">Sektor</div><div class="v" data-f="sec">0/' + (N_CP - 1) + '</div></div>' +
       '<div class="cs"><div class="k">Km/j</div><div class="v" data-f="spd">0</div></div>' +
     '</div>' +
@@ -58,6 +59,7 @@ const cards = COLORS.map((color, i) => {
     cur: q('[data-f="cur"]'),
     last: q('[data-f="last"]'),
     dist: q('[data-f="dist"]'),
+    reward: q('[data-f="reward"]'),
     sec: q('[data-f="sec"]'),
     spd: q('[data-f="spd"]'),
     status: q('.car-status'),
@@ -88,6 +90,10 @@ function updateHud() {
     ui.last.innerHTML = secText(S.carLastLap[i]);
 
     ui.dist.innerHTML = (Math.max(0, car.dist) / N).toFixed(2) + ' <small>lap</small>';
+
+    // reward yang sudah didapat generasi ini: +1 per ruas + bonus rekor sektor/lap
+    const reward = Math.max(0, car.dist + car.bonus);
+    ui.reward.innerHTML = Math.round(reward) + ' <small>poin</small>';
 
     // cpPtr = checkpoint berikutnya; 0 setelah CP terakhir berarti tinggal finish
     const secDone = !running ? 0 : (car.cpPtr === 0 ? N_CP - 1 : car.cpPtr);
