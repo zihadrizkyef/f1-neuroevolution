@@ -255,10 +255,19 @@ render, dan evolusi selalu sinkron.
   rata-rata lap per mobil pada 25 gen terakhir ≥0,56 di semua seed.
 - `crossover()` di `js/brain.js` tetap campuran acak per bobot, bukan potong satu titik;
   hanya bahan awal mutasi.
-- `Storage.save()` dipanggil tiap 5 generasi **setelah** populasi berikutnya dibentuk.
+- `Storage.save()` dipanggil tiap 5 generasi **setelah** populasi berikutnya dibentuk,
+  dan juga dari `main.js` saat `pagehide`/`beforeunload`/tab disembunyikan, jadi refresh
+  tidak membuang generasi yang sedang berjalan.
   Isi: rekor (`gen`, `best`, `bestScore`, `bestLap`, `sectors`, `carBest`), `hist`,
-  `brains` (= `nextBrains`), `bestBrains`, `slotBest`, `slotElite`, `slotEliteFit`,
-  `champ`, `champFit`, `champSlot`, `champStarted`.
+  `brains` (= `nextBrains`, yaitu populasi yang sedang/akan berjalan), `bestBrains`,
+  `slotBest`, `slotElite`, `slotEliteFit`, `champ`, `champFit`, `champSlot`,
+  `champStarted`.
+- **Bobot disimpan presisi penuh (`Array.from(b)`), jangan dibulatkan.** Dulu ditulis
+  `+v.toFixed(4)`; selisih maksimum 5e-5 itu cukup untuk membalik otak juara dari 1 lap
+  (387 px) menjadi keluar di tikungan pertama (129 px) setelah reload — inilah penyebab
+  "Ctrl+R lalu bot bodoh lagi". Float32 → double → JSON → `Float32Array.from` eksak,
+  jadi hasil reload identik dengan sebelum refresh (diuji `tools/headless`-style di
+  beberapa seed). Ukuran save ±28–34 KB, jauh di bawah kuota localStorage.
 
 ### UI & render
 - Bahasa antarmuka **Indonesia**. Jika mengubah aturan reward atau angka bonus, perbarui

@@ -22,13 +22,19 @@ function save() {
       carBest: Array.from(S.carBestLap, v => isFinite(v) ? v : null),
       slotBest: Array.from(S.slotBest, v => isFinite(v) ? +v.toFixed(2) : null),
       hist: S.hist.slice(-120).map(v => Math.round(v)),
+      // Bobot disimpan PRESISI PENUH, jangan dibulatkan. Otak juara sering
+      // berada di titik kritis: selisih bobot 5e-5 (akibat toFixed(4)) sudah
+      // cukup membuat mobil yang tadinya 1 lap langsung keluar di tikungan
+      // pertama, sehingga setelah Ctrl+R bot terlihat "bodoh lagi". Nilai
+      // Float32Array ditulis JSON sebagai double eksak, jadi muat ulang
+      // menghasilkan perilaku yang sama persis.
       // populasi yang akan dijalankan setelah reload (juara + penjelajah)
-      brains: S.nextBrains.map(b => b ? Array.from(b, v => +v.toFixed(4)) : null),
+      brains: S.nextBrains.map(b => b ? Array.from(b) : null),
       // ingatan evolusi: otak terbaik tiap garis + elit slot yang sudah lap
-      bestBrains: S.bestBrains.map(b => b ? Array.from(b, v => +v.toFixed(4)) : null),
-      slotElite: S.slotElite.map(b => b ? Array.from(b, v => +v.toFixed(4)) : null),
+      bestBrains: S.bestBrains.map(b => b ? Array.from(b) : null),
+      slotElite: S.slotElite.map(b => b ? Array.from(b) : null),
       slotEliteFit: Array.from(S.slotEliteFit, v => isFinite(v) ? +v.toFixed(2) : null),
-      champ: S.champBrain ? Array.from(S.champBrain, v => +v.toFixed(4)) : null,
+      champ: S.champBrain ? Array.from(S.champBrain) : null,
       champFit: isFinite(S.champFit) ? +S.champFit.toFixed(2) : null,
       champSlot: S.champSlot,
       champStarted: S.champStarted

@@ -148,6 +148,16 @@ document.getElementById('bReset').onclick = () => {
   RA.Storage.updateNote();
 };
 
+// Simpan juga saat halaman ditinggalkan (Ctrl+R, tutup tab, pindah tab). Simpan
+// berkala di Sim.evolve() hanya tiap 5 generasi, jadi tanpa ini refresh di
+// tengah generasi bisa membuang beberapa generasi terakhir. state.nextBrains
+// selalu berisi populasi yang SEDANG berjalan, jadi reload melanjutkan
+// generasi yang sama, bukan mengulang dari save lama.
+for (const ev of ['pagehide', 'beforeunload']) window.addEventListener(ev, () => RA.Storage.save());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) RA.Storage.save();
+});
+
 // ── mulai ──
 (function start() {
   RA.Render.init(document.getElementById('c'), document.getElementById('spark'));
