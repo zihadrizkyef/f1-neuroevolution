@@ -22,19 +22,41 @@ const GW = W / CELL, GH = H / CELL;
 // Geometri sirkuit hasil tracing gambar (garis tengah, koordinat px kanvas)
 const TRACK_STR = "305.3,266.3 314.2,269.9 323,273.6 331.7,277.2 340.5,280.9 349.3,284.6 358.1,288.2 366.9,291.9 375.8,295.4 384.6,299 393.5,302.4 402.4,305.7 411.4,309 420.4,312.1 429.4,315.1 438.5,318 447.6,320.7 456.8,323.3 466,325.8 475.2,328.1 484.5,330.4 493.8,332.5 503.1,334.6 512.4,336.7 521.7,338.7 530.9,340.9 540.2,343.1 549.4,345.5 558.6,348 567.7,350.7 576.8,353.6 585.8,356.7 594.8,360 603.7,363.4 612.5,367 621.3,370.7 630,374.4 638.8,378.2 647.5,382 656.2,385.8 665,389.5 673.8,393.2 682.6,396.7 691.5,400.2 700.4,403.5 709.4,406.8 718.4,410 727.4,413.1 736.4,416.2 745.4,419.3 754.4,422.5 763.4,425.6 772.3,428.9 781.2,432.2 790.1,435.7 798.9,439.4 807.6,443.2 816.2,447.3 824.6,451.9 832.2,457.5 838.8,464.4 843.6,472.6 846,481.7 846,491.2 843.5,500.3 838.8,508.6 832.2,515.4 824,520.1 814.9,522.8 805.4,523.4 795.9,522.7 786.5,521.1 777.3,518.8 768.1,516 759.1,512.9 750.3,509.4 741.6,505.6 733,501.5 724.5,497.1 716.1,492.6 707.8,487.9 699.6,483.1 691.4,478.2 683.2,473.4 675,468.5 666.8,463.6 658.6,458.8 650.3,454.1 642,449.5 633.6,445.1 625,440.8 616.4,436.7 607.7,432.9 598.9,429.2 590,425.8 581.1,422.6 572,419.6 562.9,416.8 553.8,414.1 544.6,411.5 535.4,409 526.2,406.5 517,404 507.9,401.4 498.7,398.9 489.5,396.3 480.3,393.7 471.2,391.1 462,388.5 452.8,386 443.6,383.6 434.4,381.3 425,379.4 415.6,378.4 406.1,379 397.1,382.1 389.3,387.5 383.5,395 380,403.8 378.9,413.2 380.5,422.5 384.9,430.9 391.4,437.9 399.3,443.1 408,447 417,450.2 426.1,453 435.2,455.8 444.3,458.5 453.5,461.2 462.6,463.8 471.8,466.4 480.9,469.1 490.1,471.7 499.2,474.4 508.4,477.1 517.5,479.8 526.6,482.7 535.6,485.6 544.7,488.7 553.6,491.9 562.5,495.4 571.2,499.2 579.8,503.4 588.1,508 596.2,513 604,518.4 611.6,524.2 619,530.2 626.4,536.2 633.9,542.1 641.6,547.7 649.5,553 657.7,557.9 666.2,562.2 674.9,566 683.8,569.3 692.9,572.2 702.1,574.7 711.4,576.9 720.7,578.8 730.1,580.4 739.5,581.7 749,582.8 758.5,583.6 768,584.2 777.5,584.4 787.1,584.4 796.6,584 806.1,583.2 815.5,581.9 824.8,580 834.1,577.6 843.1,574.5 851.8,570.8 860.2,566.3 868.2,561.1 875.7,555.3 882.6,548.7 888.9,541.6 894.4,533.8 899.1,525.5 902.9,516.8 905.9,507.7 908,498.5 909.2,489 909.3,479.5 908.4,470 906.6,460.7 903.8,451.6 900,442.8 895.4,434.5 889.9,426.8 883.6,419.6 876.8,413 869.4,407 861.6,401.5 853.5,396.5 845.2,391.8 836.7,387.5 828.1,383.4 819.5,379.4 810.9,375.3 802.3,371.1 793.9,366.6 785.7,361.7 777.8,356.4 770.2,350.7 763.1,344.4 756.4,337.6 750.2,330.4 744.5,322.7 739.3,314.8 734.4,306.6 729.8,298.3 725.4,289.8 721,281.3 716.7,272.8 712.3,264.4 707.7,256.1 702.9,247.8 697.8,239.8 692.4,231.9 686.8,224.3 680.8,216.9 674.4,209.7 667.8,202.9 660.9,196.4 653.7,190.1 646.2,184.2 638.5,178.6 630.6,173.3 622.4,168.4 614,163.9 605.5,159.8 596.7,156 587.8,152.8 578.7,150 569.4,147.7 560.1,145.8 550.6,144.5 541.2,143.6 531.6,143.1 522.1,143 512.6,143.1 503.1,143.4 493.5,143.7 484,144 474.5,144.1 465,144.1 455.5,143.7 446,142.9 436.5,141.8 427.1,140.2 417.8,138.2 408.6,135.7 399.5,132.9 390.5,129.8 381.6,126.3 372.9,122.6 364.2,118.7 355.6,114.6 347,110.4 338.5,106.2 329.9,102 321.4,97.8 312.8,93.7 304.1,89.8 295.3,86.2 286.3,83 277.2,80.3 267.9,78.3 258.4,77 248.9,76.5 239.4,77.2 230,78.8 220.9,81.3 211.9,84.5 203.1,88.2 194.4,92.2 185.9,96.3 177.3,100.4 168.6,104.3 159.8,108 150.9,111.3 141.8,114.3 132.7,116.9 123.4,119.2 114.1,121.3 104.9,123.5 95.8,126.3 87.3,130.6 80.1,136.8 74.8,144.7 72,153.7 71.3,163.2 72.9,172.5 77.3,180.9 89.4,191.7 98,195.9 106.9,199.4 115.9,202.5 124.9,205.4 134,208.3 143.1,211.1 152.2,213.8 161.3,216.6 170.5,219.3 179.6,222 188.7,224.8 197.8,227.5 206.9,230.4 216,233.3 225.1,236.2 234.1,239.3 243.1,242.4 252.1,245.6 261,248.9 269.9,252.2 278.8,255.7 287.7,259.1 296.5,262.7";
 
-// ── checkpoint (dipakai sebagai timer sektor) ──
+// ── checkpoint & reward ──
 const N_CP = 12;                          // jumlah checkpoint per lap (termasuk start/finish)
-const CP_BONUS = 40;                      // bonus maksimum tiap rekor sektor
-const LAP_BONUS = 150;                    // bonus maksimum tiap rekor lap penuh
+// Reward tetap (bukan rekor) supaya sinyalnya padat: tiap mobil yang bertahan
+// sampai checkpoint langsung dapat poin, bukan hanya mobil tercepat sepanjang masa.
+const CP_REWARD = 10;                     // poin tiap checkpoint yang dilewati
+const LAP_REWARD = 150;                   // poin tiap lap selesai (tampilan HUD)
+const LAP_FIT_BONUS = 480;                // bonus fitness tiap lap (≈1,5 lap jarak)
+// Penalti & bonus halus untuk seleksi (tidak semua ditampilkan di HUD):
+// keluar aspal dihukum tetap, jarak yang ditempuh dekat garis tengah dihargai
+// lebih tinggi, dan lap yang lebih cepat dibayar lebih besar. Semua hanya
+// berlaku saat mobil benar-benar maju, jadi mobil yang diam tidak dapat apa pun.
+const CRASH_PEN = 40;                     // penalti tetap saat keluar aspal
+const LINE_W = .35;                       // bobot "jarak di garis balap"
+const PACE_W = .10;                       // poin per km/j rata-rata (dorong lebih cepat)
+// Lap cepat: bonus lap diskalakan terhadap kecepatan rata-rata lap itu. Lap
+// secepat LAP_REF_KMH dibayar penuh (LAP_REWARD di HUD, LAP_FIT_BONUS untuk
+// seleksi), lap yang lebih cepat dibayar lebih, yang lebih lambat kurang.
+// Pengalinya dibatasi .75..LAP_SPEED_CAP supaya menyelesaikan lap tetap selalu
+// lebih untung daripada tidak menyelesaikannya. Ini yang membuat mobil mengejar
+// waktu lap, bukan sekadar jumlah lap, tanpa kembali ke bonus berbasis rekor.
+const LAP_REF_KMH = 100;                  // km/j acuan untuk bonus lap penuh
+const LAP_SPEED_CAP = 2;                  // batas atas pengali bonus lap
 
-// ── otak: MLP 8→12→3 ──
-const NIN = 8, NHID = 12, NOUT = 3;
+// ── otak: MLP 10→12→2 ──
+// In = 5 jarak dinding + kecepatan/slip/putaran + offset & arah trek.
+// Out[0] = gas/rem bertanda (+ gas, − rem), out[1] = setir. Satu output bertanda
+// lebih mudah dicari daripada dua output gas/rem terpisah yang saling meniadakan.
+const NIN = 10, NHID = 12, NOUT = 2;
 const NW = NIN * NHID + NHID + NHID * NOUT + NOUT;
 
 // ── fisika kendaraan ──
 // Spesifikasi mengikuti F1 (massa 800 kg, 0-100 km/j 2,4 s, top 360 km/j, rem 5 g,
 // grip lateral 5 g). Satu langkah simulasi = 1/60 detik.
 const CAR_SCALE = 0.62;                   // ukuran mobil relatif lintasan
+const START_V = .45;                      // rolling start (px/langkah) ≈ 42 km/j
 const PX_PER_M = 2.3;                     // skala: mobil 13 px ≈ 5,6 m
 const DT = 1 / 60;
 const A2 = a => a * PX_PER_M * DT * DT;   // m/s² → px/langkah²
@@ -56,29 +78,43 @@ const PH = {
 // ── populasi & sensor ──
 const POP = 4;
 const MAX_STEPS = 5200;
+// generasi juga berakhir kalau tidak ada mobil yang maju sama sekali selama
+// sekian langkah (mis. mobil berputar-putar di tempat). Tanpa ini satu generasi
+// yang macet tetap memakan MAX_STEPS penuh dan latihan terasa sangat lambat.
+const STALL_STEPS = 420;
 const SENSE_ANG = [-1.05, -.52, 0, .52, 1.05];
 const SENSE_LEN = 155;
 const COLORS = ['#ef4444', '#38bdf8', '#fbbf24', '#a78bfa'];
 const NAMES = ['Merah', 'Biru', 'Kuning', 'Ungu'];
 
-// ── evolusi per mobil ──
-// Tiap mobil punya otak sendiri. Sigma = besar mutasi khas tiap mobil, jadi
-// keempatnya menjelajah dengan gaya berbeda dan bisa saling menyalip.
-const SIGMAS = [.12, .20, .30, .42];       // panjang harus = POP
+// ── evolusi: fase penemuan + fase juara ──
+// Sebelum ada lap: keempat garis menjelajah sendiri-sendiri. Setelah ada lap:
+// satu mobil selalu menjalankan juara tanpa mutasi, mobil lain memakai elit slot
+// (otak yang sudah terbukti lap dengan spawn slot itu) atau mutasi kecil.
+// Dulu keempat mobil selalu dimutasi sehingga otak terbaik tidak pernah diuji
+// ulang dan tampilan jauh lebih buruk dari best-ever.
+const SIGMAS = [.18, .28, .38, .50];       // besar mutasi saat masih mencari lap pertama
+// Setelah ada lap: mutasi kecil dari elit supaya mobil lain ikut bisa lap.
+const SIGMAS_AFTER = [0, .02, .04, .08];
+// Sigma untuk slot yang belum punya elit lap: cukup untuk beradaptasi dengan
+// posisi start slotnya, tetapi tidak sebesar fase penemuan.
+const SIGMAS_ADAPT = [0, .10, .12, .16];
 const MUT_RATE = .38;                      // peluang tiap bobot ikut termutasi
-const LAP_SCORE_W = 450;                   // bobot best lap di skor seleksi
-// skor best lap = LAP_SCORE_W * (1 - lapLangkah / MAX_STEPS); makin cepat makin besar
+const XOVER = .35;                         // peluang anak penjelajah = kawin silang dua elit
+const MIGRATE = .35;                       // peluang anak mulai dari otak juara
+const IMMIGRANT = .05;                     // peluang slot penjelajah diisi otak acak
 
-const SAVE_KEY = 'racing-ai-brain-v2';
+const SAVE_KEY = 'racing-ai-brain-v3';
 
 RA.CFG = {
   W, H,
   TRACK_W, CELL, GW, GH, TRACK_STR,
-  N_CP, CP_BONUS, LAP_BONUS,
+  N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
+  CRASH_PEN, LINE_W, PACE_W,
   NIN, NHID, NOUT, NW,
-  CAR_SCALE, PX_PER_M, DT, A2, KMH, PH,
-  POP, MAX_STEPS, SENSE_ANG, SENSE_LEN, COLORS, NAMES,
-  SIGMAS, MUT_RATE, LAP_SCORE_W,
+  CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
+  POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, COLORS, NAMES,
+  SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT,
   SAVE_KEY
 };
 RA.util = { clamp, gauss };

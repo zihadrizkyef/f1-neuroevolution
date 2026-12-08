@@ -9,7 +9,7 @@ let storageOk = true;
 
 function save() {
   const S = RA.Sim.state;
-  if (!S.bestBrains.some(Boolean)) return;
+  if (!S.nextBrains.some(Boolean)) return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       gen: S.gen,
@@ -22,8 +22,16 @@ function save() {
       carBest: Array.from(S.carBestLap, v => isFinite(v) ? v : null),
       slotBest: Array.from(S.slotBest, v => isFinite(v) ? +v.toFixed(2) : null),
       hist: S.hist.slice(-120).map(v => Math.round(v)),
-      // satu otak terbaik per mobil (hasil evolusi masing-masing)
-      brains: S.bestBrains.map(b => b ? Array.from(b, v => +v.toFixed(4)) : null)
+      // populasi yang akan dijalankan setelah reload (juara + penjelajah)
+      brains: S.nextBrains.map(b => b ? Array.from(b, v => +v.toFixed(4)) : null),
+      // ingatan evolusi: otak terbaik tiap garis + elit slot yang sudah lap
+      bestBrains: S.bestBrains.map(b => b ? Array.from(b, v => +v.toFixed(4)) : null),
+      slotElite: S.slotElite.map(b => b ? Array.from(b, v => +v.toFixed(4)) : null),
+      slotEliteFit: Array.from(S.slotEliteFit, v => isFinite(v) ? +v.toFixed(2) : null),
+      champ: S.champBrain ? Array.from(S.champBrain, v => +v.toFixed(4)) : null,
+      champFit: isFinite(S.champFit) ? +S.champFit.toFixed(2) : null,
+      champSlot: S.champSlot,
+      champStarted: S.champStarted
     }));
     storageOk = true;
   } catch (e) {
@@ -72,6 +80,27 @@ function applySaved(saved) {
       if (typeof v === 'number' && v > 0) S.carBestLap[i] = v;
     }
   }
+  // ingatan evolusi per garis/slot
+  const readBrains = (arr, target) => {
+    if (!Array.isArray(arr)) return;
+    for (let i = 0; i < POP && i < arr.length; i++) {
+      if (Array.isArray(arr[i]) && arr[i].length === NW) target[i] = Float32Array.from(arr[i]);
+    }
+  };
+  readBrains(saved.bestBrains, S.bestBrains);
+  readBrains(saved.slotElite, S.slotElite);
+  if (Array.isArray(saved.slotEliteFit)) {
+    for (let i = 0; i < POP && i < saved.slotEliteFit.length; i++) {
+      if (typeof saved.slotEliteFit[i] === 'number') S.slotEliteFit[i] = saved.slotEliteFit[i];
+    }
+  }
+  // juara global: supaya setelah reload mobil juara tetap tampil dari awal
+  if (Array.isArray(saved.champ) && saved.champ.length === NW) {
+    S.champBrain = Float32Array.from(saved.champ);
+    if (typeof saved.champFit === 'number') S.champFit = saved.champFit;
+    if (typeof saved.champSlot === 'number') S.champSlot = saved.champSlot % POP;
+    if (saved.champStarted) S.champStarted = true;
+  }
 }
 
 function clear() {
@@ -85,8 +114,8 @@ function updateNote() {
   if (!storageOk) {
     el.textContent = '⚠ Penyimpanan browser tidak aktif — progres hilang saat ditutup';
     el.style.color = '#f87171';
-  } else if (S.bestBrains.some(Boolean)) {
-    el.textContent = '💾 Otak terbaik tiap mobil tersimpan otomatis (localStorage) · generasi ' + S.gen;
+  } else if (S.nextBrains.some(Boolean)) {
+    el.textContent = '💾 Otak juara & elit tiap mobil tersimpan otomatis (localStorage) · generasi ' + S.gen;
     el.style.color = '#5f7d92';
   }
 }

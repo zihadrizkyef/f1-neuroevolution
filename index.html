@@ -54,13 +54,14 @@
       <br><b>Spesifikasi F1:</b> 0–100 km/j 2,4 s · top 360 km/j · rem 4,8 g · grip 5 g.
     </div>
     <div class="reward">
-      <h2>Reward bot</h2>
+      <h2>Reward &amp; hukuman</h2>
       <ul>
-        <li><b>Lewati ruas garis tengah = +1.</b></li>
-        <li><b>Makin cepat lap, makin bagus.</b> Waktu sektor &amp; lap dibandingkan dengan rekor — makin cepat, bonus makin besar.</li>
-        <li><b>Makin jauh, makin bagus.</b> Mobil berhenti begitu keluar aspal atau kehabisan 5.200 langkah.</li>
-        <li><b>Reward</b> di kartu tiap mobil = total poin yang sudah didapat pada generasi berjalan.</li>
-        <li>Tiap mobil punya otak sendiri, jadi keempatnya bisa saling menyalip.</li>
+        <li><b>Maju = +1</b> tiap ruas garis tengah yang dilewati.</li>
+        <li><b>Checkpoint +10, lap +150.</b> Poin lap dikali kecepatan lap (0,75–2×), jadi lap cepat dibayar lebih. Poinnya tetap per kejadian, bukan hanya untuk mobil tercepat sepanjang masa.</li>
+        <li><b>Keluar aspal = −40</b> dan mobil berhenti. Penaltinya tetap, jadi makin jauh sempat maju, makin untung dibanding keluar di awal.</li>
+        <li><b>Seleksi juga menilai</b> kecepatan rata-rata, kecepatan lap tercepat, dan jarak yang ditempuh dekat garis tengah — mobil didorong mengejar lap yang lebih cepat. Mobil yang diam tidak mendapat poin.</li>
+        <li><b>Reward</b> di kartu = poin generasi berjalan (termasuk penalti).</li>
+        <li>Sebelum ada lap, keempat mobil menjelajah sendiri. Setelah ada lap, satu mobil selalu menjalankan juara tanpa mutasi dan mobil lain bermutasi kecil dari juara/elit slotnya — jadi mobil yang sudah bisa lap tidak hilang. Babak berakhir saat semua keluar aspal, macet, atau langkah habis.</li>
       </ul>
     </div>
   </div>

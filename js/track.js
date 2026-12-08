@@ -12,6 +12,14 @@ const cl = TRACK_STR.split(' ').map(s => {
 });
 const N = cl.length;
 
+// panjang lintasan & jarak rata-rata antar titik (dipakai konversi kecepatan)
+let LEN = 0;
+for (let i = 0; i < N; i++) {
+  const a = cl[i], b = cl[(i + 1) % N];
+  LEN += Math.hypot(b.x - a.x, b.y - a.y);
+}
+const PT_PX = LEN / N;
+
 // checkpoint dipilih merata; CP[0] = start/finish
 const CP = [];
 for (let k = 0; k < N_CP; k++) CP.push(Math.round(k * N / N_CP) % N);
@@ -55,6 +63,6 @@ function nearestIdx(car) {
   return bestI;
 }
 
-RA.Track = { cl, N, CP, trackPath, grid, isTrack, nearestIdx };
+RA.Track = { cl, N, LEN, PT_PX, CP, trackPath, grid, isTrack, nearestIdx };
 
 })(window.RA = window.RA || {});

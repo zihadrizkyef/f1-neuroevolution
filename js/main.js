@@ -91,8 +91,8 @@ function updateHud() {
 
     ui.dist.innerHTML = (Math.max(0, car.dist) / N).toFixed(2) + ' <small>lap</small>';
 
-    // reward yang sudah didapat generasi ini: +1 per ruas + bonus rekor sektor/lap
-    const reward = Math.max(0, car.dist + car.bonus);
+    // poin generasi berjalan: +1 per ruas + checkpoint/lap − penalti keluar aspal
+    const reward = Math.max(0, RA.Sim.scoreOf(car));
     ui.reward.innerHTML = Math.round(reward) + ' <small>poin</small>';
 
     // cpPtr = checkpoint berikutnya; 0 setelah CP terakhir berarti tinggal finish
@@ -101,7 +101,8 @@ function updateHud() {
     ui.bar.style.width = (secDone / (N_CP - 1) * 100).toFixed(1) + '%';
 
     ui.spd.textContent = Math.round(car.spd * KMH);
-    ui.status.textContent = car.alive ? 'Hidup' : 'Keluar';
+    ui.status.textContent = car.alive ? 'Hidup'
+      : 'Keluar −' + Math.round(car.pen);
   });
 
   RA.Render.spark(S.hist);
@@ -160,8 +161,14 @@ document.getElementById('bReset').onclick = () => {
     RA.Storage.applySaved(saved);
     if (Array.isArray(saved.hist)) S.hist.push(...saved.hist.slice(-240));
     const brains = saved.brains.map(b => Float32Array.from(b));
-    S.bestBrains = brains.map(b => Float32Array.from(b));  // pulihkan induk tiap mobil
+    if (!saved.bestBrains) {
+      // save lama: belum ada ingatan per garis, pakai populasi tersimpan sebagai induk
+      S.bestBrains = brains.map(b => Float32Array.from(b));
+      S.slotBest.fill(-Infinity);            // skala fitness berubah, jangan warisi
+      S.slotStall.fill(0);
+    }
     RA.Sim.resetRace(brains);
+    S.nextBrains = brains;
   } else {
     RA.Sim.resetRace(Array.from({ length: POP }, RA.Brain.random));
   }

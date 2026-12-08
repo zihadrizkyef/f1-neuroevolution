@@ -1,22 +1,36 @@
 // ───────────────────────────── simulasi & evolusi ─────────────────────────────
 // State balapan global (RA.Sim.state), timer checkpoint, satu langkah simulasi,
-// dan seleksi generasi. Tiap mobil punya otak + garis keturunannya sendiri.
+// dan seleksi generasi. Tiap mobil punya garis keturunan, ditambah satu juara
+// global yang selalu diturunkan tanpa mutasi setelah ada lap.
 (function (RA) {
 "use strict";
 
 const {
-  N_CP, CP_BONUS, LAP_BONUS, POP, MAX_STEPS, COLORS, NAMES,
-  SIGMAS, MUT_RATE, LAP_SCORE_W
+  N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
+  CRASH_PEN, LINE_W, PACE_W,
+  POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES, KMH, START_V,
+  SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT
 } = RA.CFG;
 const { clamp } = RA.util;
-const { cl, N, CP, nearestIdx } = RA.Track;
+const { cl, N, LEN, PT_PX, CP, nearestIdx } = RA.Track;
 
 const state = {
   cars: [],
   gen: 1,
   stepCount: 0,
+  progressMark: 0,                       // jarak terjauh generasi berjalan
+  stallSteps: 0,                         // langkah tanpa kemajuan jarak
+
   bestEver: -Infinity,                   // jarak terbaik (HUD & sparkline)
   bestScore: -Infinity,                  // skor terbaik global
+  champBrain: null,                      // otak juara (disalin tanpa mutasi setelah ada lap)
+  champFit: -Infinity,
+  champSlot: 0,                          // slot start asal juara (penting: start beda per slot)
+  champStarted: false,                   // sudah pernah masuk mode juara?
+  champWarmup: 0,                        // 1 gen uji juara di semua slot
+  noImprove: 0,                          // generasi berturut tanpa rekor fitness
+  lastGen: [],                           // snapshot hasil generasi terakhir (debug/headless)
+
   bestSector: new Float64Array(N_CP).fill(Infinity), // rekor waktu sektor (langkah)
   bestLap: Infinity,                     // rekor lap penuh (langkah)
   bestLapName: '',                       // mobil yang memegang rekor lap
@@ -26,9 +40,17 @@ const state = {
   lastLapColor: '#fff',
   lapFlash: 0,                           // kilau HUD saat rekor lap dipecahkan
   cpFlash: new Float32Array(N_CP),       // kilau saat rekor sektor dipecahkan
-  slotBest: new Float64Array(POP).fill(-Infinity), // fitness terbaik tiap mobil
-  bestBrains: new Array(POP).fill(null),           // otak terbaik tiap mobil
-  slotStall: new Int32Array(POP),                  // generasi tanpa kemajuan per mobil
+
+  // Populasi generasi berikutnya: otak terbaik tiap garis + juara.
+  nextBrains: new Array(POP).fill(null),           // populasi yang dijalankan berikutnya
+  slotBest: new Float64Array(POP).fill(-Infinity), // fitness terbaik tiap garis
+  bestBrains: new Array(POP).fill(null),           // otak terbaik tiap garis
+  slotStall: new Int32Array(POP),                  // generasi tanpa kemajuan per garis
+  // elit per slot yang SUDAH terbukti menyelesaikan lap. Posisi start tiap slot
+  // berbeda, jadi otak juara belum tentu berhasil di slot lain; elit ini
+  // beradaptasi dengan spawn slotnya sendiri.
+  slotElite: new Array(POP).fill(null),
+  slotEliteFit: new Float64Array(POP).fill(-Infinity),
   carBestLap: new Float64Array(POP).fill(Infinity),// rekor lap tiap mobil (lintas generasi)
   carLastLap: new Float64Array(POP).fill(Infinity),// lap terakhir tiap mobil
   carLapFlash: new Float32Array(POP),              // kilau kartu saat rekor mobil dipecahkan
@@ -46,7 +68,7 @@ function makeCars(brains) {
     const nx = Math.cos(ang + Math.PI / 2), ny = Math.sin(ang + Math.PI / 2);
     out.push({
       x: p.x + nx * lat, y: p.y + ny * lat,
-      psi: ang, vx: 0, vy: 0, r: 0, slip: 0, spd: 0,
+      psi: ang, vx: START_V, vy: 0, r: 0, slip: 0, spd: START_V,
       brain: brains[i], color: COLORS[i], name: NAMES[i],
       slot: i,            // index tetap untuk rekor lap per mobil di state
       idx: base, dist: 0, alive: true,
@@ -56,6 +78,10 @@ function makeCars(brains) {
       lapStartStep: -1,   // langkah saat melintasi start/finish (awal lap)
       bestLap: Infinity,  // lap tercepat mobil ini pada generasi berjalan
       laps: 0,            // jumlah lap selesai pada generasi berjalan
+      stepsAlive: 0,      // langkah selama mobil masih di aspal (hitung pace)
+      line: 0,            // jarak yang ditempuh dekat garis tengah (reward seleksi)
+      off: 0,             // offset mobil dari garis tengah (diisi sense)
+      pen: 0,             // penalti yang sudah dikenakan (keluar aspal)
       bonus: 0, score: 0
     });
   }
@@ -63,34 +89,51 @@ function makeCars(brains) {
 }
 
 function resetRace(brains) {
+  state.nextBrains = brains;
   state.cars = makeCars(brains);
   state.stepCount = 0;
+  state.progressMark = 0;
+  state.stallSteps = 0;
 }
 
-// ── checkpoint sebagai timer: bonus kalau sektor/lap lebih cepat dari rekor ──
-function bonusGain(prev, t, maxBonus) {
-  if (t >= prev) return 0;                       // tidak lebih cepat → tidak dapat apa-apa
-  if (!isFinite(prev)) return maxBonus * .5;     // rekor pertama (belum ada pembanding)
-  const gain = (prev - t) / prev;                // 0..1, makin besar makin cepat
-  return maxBonus * (.35 + .65 * clamp(gain / .20, 0, 1));
-}
-
-// skor live (HUD & juara sesaat): jarak + bonus kecepatan + bonus best lap
-function lapFitOf(car) {
-  return isFinite(car.bestLap)
-    ? LAP_SCORE_W * clamp(1 - car.bestLap / MAX_STEPS, 0, 1)
-    : 0;
-}
-
+// ── reward & punishment ──
+// Skor HUD = kemajuan + poin checkpoint/lap − penalti keluar aspal. Fitness
+// seleksi menambahkan bonus lap besar, jarak di garis balap, dan pace supaya
+// mobil yang menyelesaikan lap selalu menang atas yang nyaris, tanpa memberi
+// hadiah kepada mobil yang diam.
 function scoreOf(car) {
-  return car.dist + car.bonus + lapFitOf(car);
+  return car.dist + car.bonus - car.pen;
 }
 
-// fitness stabil antar-generasi untuk memilih otak tiap mobil. Bonus rekor
-// bergantung era (rekor makin cepat → bonus makin kecil), jadi tidak dipakai
-// saat membandingkan generasi; best lap tetap masuk lewat lapFitOf.
+// kecepatan rata-rata sebuah lap (langkah → km/j). 0 bila belum ada lap.
+function lapKmh(lapT) {
+  return isFinite(lapT) && lapT > 0 ? (LEN / lapT) * KMH : 0;
+}
+
+// pengali bonus lap: makin cepat lap, makin besar. Dibatasi supaya lap yang
+// lambat tetap menghasilkan poin lebih banyak daripada tidak menyelesaikan lap.
+function lapSpeedFactor(lapT) {
+  if (!isFinite(lapT) || lapT <= 0) return 0;
+  return clamp(lapKmh(lapT) / LAP_REF_KMH, .75, LAP_SPEED_CAP);
+}
+
+function lapKmhOf(car) {
+  return lapKmh(car.bestLap);
+}
+
 function fitnessOf(car) {
-  return car.dist + lapFitOf(car);
+  // pace = kecepatan rata-rata sepanjang umur mobil (px/langkah → km/j).
+  // Positif saja: mobil pelan tidak dihukum, tetapi yang cepat dapat lebih.
+  const pace = car.stepsAlive > 0
+    ? (car.dist * PT_PX / car.stepsAlive) * KMH
+    : 0;
+  const crash = car.alive ? 0 : CRASH_PEN;
+  // bonus lap ikut skala kecepatan lap tercepat: menyelesaikan lap tetap
+  // berharga, tetapi lap yang lebih cepat dibayar lebih besar.
+  const lapFactor = car.laps > 0 ? lapSpeedFactor(car.bestLap) : 0;
+  return car.dist + LINE_W * car.line
+       + LAP_FIT_BONUS * car.laps * lapFactor
+       + PACE_W * pace - crash;
 }
 
 function crossCp(car) {
@@ -103,7 +146,8 @@ function crossCp(car) {
     // garis start/finish: tutup lap sebelumnya, mulai timer lap baru
     if (car.lapStartStep >= 0) {
       const lapT = S.stepCount - car.lapStartStep;
-      car.bonus += bonusGain(S.bestLap, lapT, LAP_BONUS);
+      // hadiah lap ikut kecepatan: lap cepat dibayar lebih (batas .75..2×).
+      car.bonus += Math.round(LAP_REWARD * lapSpeedFactor(lapT));
       car.laps++;
       if (lapT < car.bestLap) car.bestLap = lapT;
 
@@ -129,7 +173,7 @@ function crossCp(car) {
     }
     car.lapStartStep = S.stepCount;
   } else {
-    car.bonus += bonusGain(S.bestSector[k], secT, CP_BONUS);
+    car.bonus += CP_REWARD;                    // hadiah tetap tiap checkpoint
     if (secT < S.bestSector[k]) { S.bestSector[k] = secT; S.cpFlash[k] = 45; }
   }
   car.score = scoreOf(car);
@@ -137,8 +181,13 @@ function crossCp(car) {
 
 // fisika mobil + progres sepanjang garis tengah + checkpoint
 function stepCar(car) {
+  car.stepsAlive++;
   RA.Car.step(car);
-  if (!car.alive) return;
+  if (!car.alive) {
+    car.pen = CRASH_PEN;                  // penalti tetap; jangan sampai menghukum kemajuan
+    car.score = scoreOf(car);
+    return;
+  }
 
   const oldIdx = car.idx;
   const ni = nearestIdx(car);
@@ -147,6 +196,9 @@ function stepCar(car) {
   if (d < -N / 2) d += N;
   car.dist += d;
   car.idx = ni;
+  // "jarak di garis balap": makin dekat titik tengah, makin besar reward-nya.
+  // Hanya dihitung saat maju, jadi mobil yang diam di tengah tidak dapat apa-apa.
+  if (d > 0) car.line += d * (1 - Math.abs(car.off));
 
   // checkpoint yang terlewati ke depan → catat waktu sektor
   if (d > 0) {
@@ -162,25 +214,42 @@ function stepCar(car) {
 
 function simStep() {
   const S = state;
-  let alive = 0;
+  let alive = 0, maxDist = -Infinity;
   for (const c of S.cars) {
     if (c.alive) { stepCar(c); if (c.alive) alive++; }
+    if (c.dist > maxDist) maxDist = c.dist;
   }
+
+  // akhir generasi: semua mati, kehabisan langkah, atau macet (tidak ada mobil
+  // yang menambah jarak selama STALL_STEPS). Kasus terakhir mencegah mobil yang
+  // berputar di tempat menghabiskan 5200 langkah penuh.
+  if (maxDist > S.progressMark) { S.progressMark = maxDist; S.stallSteps = 0; }
+  else S.stallSteps++;
+
   S.stepCount++;
-  if (alive === 0 || S.stepCount >= MAX_STEPS) evolve();
+  if (alive === 0 || S.stepCount >= MAX_STEPS || S.stallSteps >= STALL_STEPS) evolve();
 }
 
-// ───────────────────────────── evolusi ─────────────────────────────
+// ───────────────────────────── evolusi: penemuan + juara ─────────────────────────────
 function evolve() {
   const S = state;
-  for (const c of S.cars) c.score = scoreOf(c);
-
-  // tiap mobil dinilai sendiri: simpan otak terbaiknya sendiri
   let maxDist = -Infinity;
+
+  for (const c of S.cars) {
+    c.score = scoreOf(c);
+    if (c.dist > maxDist) maxDist = c.dist;
+    if (c.score > S.bestScore) S.bestScore = c.score;
+  }
+  // snapshot untuk debug/headless (mobil lama akan diganti resetRace)
+  S.lastGen = S.cars.map(c => ({
+    dist: c.dist, laps: c.laps, fit: fitnessOf(c), pen: c.pen, steps: c.stepsAlive,
+    lapT: c.bestLap, lapKmh: lapKmhOf(c)
+  }));
+
+  // tiap garis mencatat otaknya sendiri; juara mencatat yang terbaik semesta
+  let improved = false;
   for (let i = 0; i < POP; i++) {
     const c = S.cars[i];
-    if (c.dist > maxDist) maxDist = c.dist;
-
     const fit = fitnessOf(c);
     if (fit > S.slotBest[i] + 1e-6) {
       S.slotBest[i] = fit;
@@ -189,27 +258,99 @@ function evolve() {
     } else {
       S.slotStall[i]++;
     }
-    if (c.score > S.bestScore) S.bestScore = c.score;
+    // elit slot hanya diambil dari mobil yang benar-benar menyelesaikan lap
+    if (c.laps > 0 && fit > S.slotEliteFit[i] + 1e-6) {
+      S.slotEliteFit[i] = fit;
+      S.slotElite[i] = Float32Array.from(c.brain);
+    }
+    if (fit > S.champFit + 1e-6) {
+      S.champFit = fit;
+      S.champBrain = Float32Array.from(c.brain);
+      S.champSlot = c.slot;
+      improved = true;
+    }
+  }
+  if (improved) S.noImprove = 0; else S.noImprove++;
+
+  // Mode juara baru aktif setelah ada mobil yang BENAR-BENAR menyelesaikan lap
+  // pada generasi ini. Jangan memakai bestEver lama dari save: otak tersimpan
+  // bisa saja sudah tidak sanggup lap lagi.
+  if (!S.champStarted && S.cars.some(c => c.laps > 0)) {
+    S.champStarted = true;
+    S.champWarmup = 1;
   }
 
   if (maxDist > S.bestEver) S.bestEver = maxDist;
-
   S.hist.push(Math.max(0, maxDist));
   if (S.hist.length > 240) S.hist.shift();
 
   S.gen++;
-  if (S.gen % 5 === 0) RA.Storage.save();
 
-  // generasi berikutnya: tiap mobil mulai dari otaknya sendiri lalu mutasi.
-  // Makin lama tak maju, makin besar langkah mutasinya (maks 3×).
+  // Fase penemuan: sebelum ada mobil yang menyelesaikan satu lap, keempat garis
+  // menjelajah sendiri-sendiri (terbukti paling cepat menemukan lap utuh).
+  const champMode = S.champStarted && S.champBrain;
   const brains = [];
+
   for (let i = 0; i < POP; i++) {
-    const boost = Math.min(3, 1 + S.slotStall[i] / 40);
-    const base = S.bestBrains[i] || S.cars[i].brain;   // fallback bila belum tersimpan
-    const b = Float32Array.from(base);
-    brains.push(RA.Brain.mutate(b, MUT_RATE, SIGMAS[i] * boost));
+    if (champMode && i === S.champSlot) {
+      // juara selalu tampil tanpa mutasi DI SLOT YANG SAMA dengan saat ia
+      // mencetak rekor: posisi start tiap slot berbeda, jadi memindahkan otak
+      // ke slot lain bisa membuatnya gagal padahal otaknya sama.
+      brains.push(Float32Array.from(S.champBrain));
+      continue;
+    }
+
+    if (champMode) {
+      // Elit slot = otak yang sudah terbukti lap DI SLOT INI. Selama slot belum
+      // punya elit, pinjam elit slot yang lateral start-nya sama (i ± 2) atau
+      // juara. Setelah punya elit sendiri, cukup mutasi kecil.
+      const elite = S.slotElite[i] || S.slotElite[i ^ 2] || null;
+      const base = elite || S.champBrain;
+
+      // Tiap generasi genap: jalankan elit APA ADANYA di semua slot. Ini (a)
+      // menjamin mobil yang sudah bisa lap tetap tampil, dan (b) menguji elit
+      // pinjaman di slot yang belum punya elit — kalau cocok, slot itu langsung
+      // mengunci elitnya sendiri. Generasi ganjil tetap bereksplorasi.
+      if (S.champWarmup > 0 || (S.gen & 1) === 0) {
+        brains.push(Float32Array.from(base));
+        continue;
+      }
+
+      const sigma = (elite ? SIGMAS_AFTER[i] : SIGMAS_ADAPT[i])
+                  * Math.min(2, 1 + S.noImprove / 60);
+      if (Math.random() < IMMIGRANT) {
+        brains.push(RA.Brain.random());
+      } else {
+        brains.push(RA.Brain.mutate(Float32Array.from(base), MUT_RATE, sigma));
+      }
+      continue;
+    }
+
+    // fase penemuan: mulai dari otak terbaik garis ini, sesekali menumpang juara
+    // atau kawin silang dengan garis lain. Makin lama mandek, mutasi makin besar.
+    const boost = Math.min(2, 1 + S.slotStall[i] / 30);
+    let base = S.bestBrains[i] || S.cars[i].brain;
+    if (Math.random() < MIGRATE && S.champBrain) {
+      base = S.champBrain;
+    } else if (Math.random() < XOVER) {
+      let donor = -1;
+      for (let k = 0; k < POP; k++) {
+        if (k === i || !S.bestBrains[k]) continue;
+        if (donor < 0 || S.slotBest[k] > S.slotBest[donor]) donor = k;
+      }
+      if (donor >= 0) base = RA.Brain.crossover(base, S.bestBrains[donor]);
+    }
+
+    if (Math.random() < IMMIGRANT) {
+      brains.push(RA.Brain.random());
+    } else {
+      brains.push(RA.Brain.mutate(Float32Array.from(base), MUT_RATE, SIGMAS[i] * boost));
+    }
   }
+
+  if (S.champWarmup > 0) S.champWarmup--;
   resetRace(brains);
+  if (S.gen % 5 === 0) RA.Storage.save();
 }
 
 // ───────────────────────────── reset rekor ─────────────────────────────
@@ -235,10 +376,19 @@ function resetTraining() {
   const S = state;
   S.gen = 1;
   S.bestEver = -Infinity;
+  S.champBrain = null;
+  S.champFit = -Infinity;
+  S.champSlot = 0;
+  S.champStarted = false;
+  S.champWarmup = 0;
+  S.noImprove = 0;
   S.hist.length = 0;
   S.slotBest.fill(-Infinity);
   S.bestBrains.fill(null);
   S.slotStall.fill(0);
+  S.slotElite.fill(null);
+  S.slotEliteFit.fill(-Infinity);
+  S.nextBrains.fill(null);
   clearRecords();
 }
 

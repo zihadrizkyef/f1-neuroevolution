@@ -5,7 +5,8 @@ Panduan kerja untuk agent di repo ini. Baca dulu sebelum mengubah kode.
 ## Ringkasan
 
 Demo satu halaman: **4 mobil F1 otonom belajar menyusuri sirkuit** dengan evolusi
-(hill-climbing + elitisme). Tidak ada server wajib, build step, dependency, atau test
+(penjelajahan per mobil + juara elit yang tidak pernah dihapus). Tidak ada server wajib,
+build step, dependency, atau test
 framework. Aplikasi dipecah per tanggung jawab di folder `js/`, tetapi semuanya tetap
 **classic script** (`<script src>`, bukan ES module) supaya halaman tetap bisa dibuka
 langsung dengan double-click `index.html`. `track-from-svg.py` hanya alat bantu offline
@@ -17,7 +18,8 @@ untuk mengubah gambar SVG sirkuit menjadi daftar koordinat.
 - `python -m http.server 8000` lalu buka `http://127.0.0.1:8000/`.
 
 Tidak perlu instalasi apa pun. Progres latihan disimpan di `localStorage`
-(key `racing-ai-brain-v2`, satu otak per mobil); tombol **Reset** menghapusnya.
+(key `racing-ai-brain-v3`: populasi berikutnya, otak juara, dan elit tiap slot);
+tombol **Reset** menghapusnya.
 
 ## Struktur file
 
@@ -26,13 +28,14 @@ Tidak perlu instalasi apa pun. Progres latihan disimpan di `localStorage`
 | `index.html` | Markup HUD/kontrol/teks penjelasan + urutan `<script>`. Tidak ada logika. |
 | `css/style.css` | Seluruh style halaman. |
 | `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, topologi otak, fisika, populasi, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
-| `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `CP`, `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
-| `js/brain.js` | MLP 8→12→3: `random`, `forward`, `mutate`, `crossover` (belum dipakai). |
+| `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `LEN`/`PT_PX`, `CP`, `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
+| `js/brain.js` | MLP 10→12→2: `random`, `forward`, `mutate`, `crossover`. |
 | `js/car.js` | Sensor mobil, fisika (bicycle model + friction circle), bekas ban, deteksi keluar aspal. |
-| `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, rekor lap **per mobil**, `stepCar`, `simStep`, `evolve` per mobil, reset rekor. |
-| `js/storage.js` | Serialisasi otak **tiap mobil** + rekor (global & per mobil) ke `localStorage` (`save`, `load`, `applySaved`, `clear`, `updateNote`). |
+| `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, reward/fitness, rekor lap **per mobil**, `stepCar`, `simStep`, `evolve` (juara + elit slot), reset rekor. |
+| `js/storage.js` | Serialisasi populasi + juara + elit slot + rekor ke `localStorage` (`save`, `load`, `applySaved`, `clear`, `updateNote`). |
 | `js/render.js` | Semua gambar kanvas + sparkline: `init`, `render`, `skid`, `clearMarks`, `spark`. |
 | `js/main.js` | Render loop, kartu HUD **per mobil**, tombol kontrol, bootstrap (muat otak tersimpan / mulai baru). |
+| `tools/headless.js` | Alat bantu Node: jalankan ratusan generasi tanpa browser (stub DOM/canvas) untuk mengukur evolusi. |
 | `track-from-svg.py` | Offline: parse path SVG → resample → relax → tulis `track_data.json`. **Tidak** dipakai saat runtime. |
 | `track_data.json` | Artefak sementara dari script Python (tidak ada di repo sampai script dijalankan). Tidak dibaca oleh aplikasi. |
 | `design/hud-redesign.html` | Mockup statis layout HUD per mobil (referensi desain, tidak dimuat aplikasi). |
@@ -71,12 +74,27 @@ config ─→ track ─→ brain ─→ car ─→ sim ─→ storage
   `localStorage` secara langsung (lewat `RA.Storage`).
 
 **State bersama** hanya ada di `RA.Sim.state` (mobil, generasi, rekor sektor/lap,
-histori, garis keturunan tiap mobil: `bestBrains[i]`, `slotBest[i]`, `slotStall[i]`,
-dan rekor lap per mobil: `carBestLap[i]`, `carLastLap[i]`, `carLapFlash[i]`).
+histori, penanda kemajuan generasi `progressMark`/`stallSteps`, populasi berikutnya
+`nextBrains`, garis keturunan tiap mobil `bestBrains[i]`/`slotBest[i]`/`slotStall[i]`,
+juara global `champBrain`/`champFit`/`champSlot`/`champStarted`/`champWarmup`, elit per
+slot `slotElite[i]`/`slotEliteFit[i]`, dan rekor lap per mobil
+`carBestLap[i]`, `carLastLap[i]`, `carLapFlash[i]`).
 Jangan menyimpan salinan state di modul lain; baca/tulis langsung ke objek itu agar HUD,
 render, dan evolusi selalu sinkron.
 
 ## Aturan penting
+
+### Commit & push setiap perubahan
+- **Selalu commit dan push** setelah satu perubahan selesai dan sudah diverifikasi
+  (untuk evolusi/fisika: ukur `tools/headless.js` di ≥5 seed dulu). Jangan biarkan
+  pekerjaan yang sudah jalan menumpuk di working tree.
+- Urutannya: `git status` → `git add -A` → `git commit -m "<ringkasan>"` → `git push`.
+  Push ke remote branch yang sedang dipakai.
+- Pesan commit menjelaskan **apa** dan **kenapa** (mis. "Scale lap reward by lap speed
+  so cars chase faster laps"), bukan sekadar "update".
+- Jangan commit artefak sementara (`track_data.json`) atau hasil eksperimen yang belum
+  diuji. Pisahkan perubahan yang tidak berkaitan ke commit sendiri.
+- Jangan force-push atau menulis ulang riwayat branch bersama.
 
 ### Modular tanpa build
 - Tetap **classic script**: jangan memakai `import`/`export`, bundler, framework,
@@ -108,22 +126,46 @@ render, dan evolusi selalu sinkron.
    script hanya mengambil `<path d="...">` pertama.
 
 ### Otak & checkpoint kompatibilitas
-- Topologi ada di `js/config.js` (`NIN/NHID/NOUT/NW`); layout bobot di `forward()`
-  (`js/brain.js`) harus cocok dengan `NW = NIN*NHID + NHID + NHID*NOUT + NOUT`.
-- Kalau topologi diubah: bump nilai `SAVE_KEY` (mis. `racing-ai-brain-v3`) supaya otak
+- Topologi ada di `js/config.js`: **10→12→2** (`NIN/NHID/NOUT/NW`), `NW = 158`. Layout
+  bobot di `forward()` (`js/brain.js`) harus cocok dengan
+  `NW = NIN*NHID + NHID + NHID*NOUT + NOUT`.
+- `NIN = 10`: 5 sinar jarak dinding, kecepatan maju, slip samping, laju putar, offset
+  mobil dari garis tengah, dan selisih arah mobil vs tangen trek (dua terakhir dari
+  `cl[car.idx]`, lihat `sense()` di `js/car.js`).
+- `NOUT = 2`: `out[0]` = gas/rem **bertanda** (+ gas, − rem), `out[1]` = setir. Jangan
+  kembali ke dua output gas & rem terpisah — waktu keduanya sekitar nol hasilnya saling
+  meniadakan dan hampir semua otak acak hanya diam di tempat.
+- Kalau topologi diubah: bump nilai `SAVE_KEY` (sekarang `racing-ai-brain-v3`) supaya otak
   lama tidak dimuat. `load()` juga menolak otak dengan panjang `NW` berbeda dan format
   `brains` harus berisi `POP` array.
 - Checkpoint = `N_CP = 12` dan dipilih merata di `js/track.js`:
   `CP[k] = round(k*N/12) % N`. Mengubah `N_CP` mengubah pembagian sektor; pastikan trek
   cukup panjang agar tiap sektor > 1 langkah.
-- Bonus sektor bergantung pada rekor `bestSector`/`bestLap` (dalam langkah). Rekor ikut
-  tersimpan di localStorage tetapi **di-reset** oleh tombol Reset lewat
-  `Sim.resetTraining()` + `Storage.clear()`.
-- Skor live `scoreOf(car) = dist + bonus + lapFit` dipakai HUD/penanda pemimpin.
-  Seleksi antar-generasi memakai `fitnessOf(car) = dist + lapFit` (bonus rekor bergantung
-  era, jadi tidak stabil untuk membandingkan generasi). `bestEver` hanya jarak (HUD &
-  sparkline). `lapFit = LAP_SCORE_W * clamp(1 - bestLap/MAX_STEPS, 0, 1)`; lap tanpa
-  bestLap memberi 0. Jangan tertukar saat mengubah logika evolusi.
+- Rekor `bestSector`/`bestLap` masih dicatat untuk kilau HUD, tetapi **bukan lagi
+  sumber bonus reward**. Rekor ikut tersimpan di localStorage dan **di-reset** oleh
+  tombol Reset lewat `Sim.resetTraining()` + `Storage.clear()`.
+- `N_CP = 12` checkpoint. Reward tetap per kejadian: `CP_REWARD = 10` tiap checkpoint,
+  `LAP_REWARD = 150` tiap lap **dikalikan pengali kecepatan lap** (`lapSpeedFactor`,
+  .75–2×, lihat `fitnessOf`/`crossCp`) supaya lap cepat dibayar lebih. Jangan kembali
+  ke bonus berbasis rekor: hanya mobil tercepat sepanjang masa yang dapat poin, sinyal
+  untuk mobil lain jadi nol.
+- Skor HUD `scoreOf(car) = dist + bonus - pen` (`pen` = penalti keluar aspal) dipakai
+  kartu dan penanda pemimpin. Seleksi memakai `fitnessOf(car) =
+  dist + LINE_W*line + LAP_FIT_BONUS*laps*lapFactor + PACE_W*pace - crash`:
+  - `line` = jarak yang ditempuh dekat garis tengah (diakumulasi `stepCar`).
+  - `LAP_FIT_BONUS = 480` ≈ 1,5 lap jarak; ini yang membuat menyelesaikan lap jauh
+    lebih berharga daripada nyaris menyelesaikannya. **Jangan kecilkan** tanpa mengukur.
+  - `lapFactor = clamp(km/j lap tercepat generasi berjalan / LAP_REF_KMH, .75, LAP_SPEED_CAP)`
+    dengan `LAP_REF_KMH = 100` dan `LAP_SPEED_CAP = 2`. Ini yang membuat mobil
+    **mengejar waktu lap**, bukan hanya jumlah lap: lap 120 km/j dibayar 1,2×, lap
+    80 km/j dibayar 0,8×. Batas bawah .75 menjamin lap lambat (≥75 km/j) masih lebih
+    untung daripada tidak menyelesaikan lap; jangan hapus batas itu. Jangan ganti
+    dengan bonus "pecahkan rekor" — sinyal jadi nol untuk mobil lain.
+  - `PACE_W = .10` × km/j rata-rata, hanya positif (mobil pelan tidak dihukum).
+  - `crash = CRASH_PEN = 40` tetap saat mobil keluar aspal; **jangan** menskalakan
+    penalti dengan sisa jarak atau menambah penalti waktu. Keduanya pernah membuat
+    evolusi lebih memilih mobil yang diam/berhenti cepat daripada mobil yang maju.
+  - `bestEver` tetap hanya jarak (HUD & sparkline).
 
 ### Fisika
 - Satuan: langkah = `1/60` detik; `PX_PER_M = 2.3`; konversi `A2` (m/s² → px/langkah²) dan
@@ -136,25 +178,58 @@ render, dan evolusi selalu sinkron.
   `alive` ke luar urutan ini.
 - **Tidak ada gigi mundur.** Gaya rem hanya aktif saat `vx > .02`, dan `vx` dikunci `>= 0`
   setelah integrasi. Jangan menambahkan gaya negatif yang membuat mobil bergerak mundur;
-  output otak kedua tetap "rem" (memperlambat), bukan reverse.
+  setengah negatif `out[0]` tetap "rem" (memperlambat), bukan reverse.
 - Mobil mati jika salah satu dari 6 titik body keluar aspal (`isTrack`). `CAR_SCALE`
   memengaruhi hitbox sekaligus gambar; naikkan hati-hati agar mobil tidak langsung mati.
-- Satu generasi berakhir saat semua mobil mati atau `MAX_STEPS = 5200` langkah.
+- Mobil start dengan **rolling start** `START_V = .45` px/langkah (≈42 km/j). Ini bukan
+  kosmetik: dari keadaan diam, sebagian besar otak acak tidak pernah belajar menambah
+  gas dan hanya merangkak. Jangan set 0 tanpa mengukur ulang headless.
+- Satu generasi berakhir saat semua mobil mati, `MAX_STEPS = 5200` langkah, **atau**
+  tidak ada mobil yang menambah jarak selama `STALL_STEPS = 420` langkah. Pemeriksaan
+  macet ini penting: mobil yang berputar di tempat tidak boleh memakai 5.200 langkah penuh
+  karena membuat satu generasi terasa sangat lama. Penandanya `state.progressMark` dan
+  `state.stallSteps`, direset di `resetRace`.
 
-### Evolusi (per mobil)
-- `POP = 4`; `COLORS`/`NAMES`/`SIGMAS` harus sepanjang `POP`.
-- **Tiap mobil punya otak sendiri.** `Sim.evolve()` menilai tiap mobil dengan
-  `fitnessOf`, menyimpan `bestBrains[i]` + `slotBest[i]` bila membaik, dan menaikkan
-  `slotStall[i]` bila tidak. Generasi berikutnya tiap mobil memutasi otaknya sendiri:
-  `mutate(bestBrains[i], MUT_RATE, SIGMAS[i] * boost)` dengan
-  `boost = min(3, 1 + slotStall[i]/40)`. Tidak ada satu juara global yang disalin ke semua.
-- `scoreOf` (jarak + bonus + best lap) hanya untuk HUD & penanda pemimpin. Jangan memakai
-  `score` untuk `slotBest` karena bonus bergantung era.
-- `crossover()` di `js/brain.js` saat ini **dead code** (tidak dipanggil). Jika ingin
-  memakainya, ganti bagian pembentukan `brains` di `evolve()` sekaligus.
-- `Storage.save()` dipanggil tiap 5 generasi; isi: `gen`, `best`, `bestScore`, `bestLap`
-  (+nama/warna pemegang), `sectors`, `carBest` (rekor lap per mobil), `slotBest`, `hist`
-  (120 terakhir), dan `brains` (satu array per mobil, dibulatkan 4 desimal).
+### Evolusi (dua fase)
+- `POP = 4`. `COLORS`/`NAMES`/`SIGMAS`/`SIGMAS_AFTER`/`SIGMAS_ADAPT` harus sepanjang
+  `POP` (headless mengisi default bila `POP` dioverride).
+- **Fase penemuan** (belum ada mobil yang menyelesaikan lap pada generasi berjalan):
+  keempat mobil menjelajah sendiri-sendiri. `evolve()` menyimpan
+  `bestBrains[i]`/`slotBest[i]` bila fit naik dan menaikkan `slotStall[i]` bila tidak.
+  Anak = `mutate(base, MUT_RATE, SIGMAS[i] * boost)` dengan
+  `boost = min(2, 1 + slotStall[i]/30)`; `base` bisa berganti ke `champBrain` dengan
+  peluang `MIGRATE = .35`, atau hasil `crossover()` dua elit dengan `XOVER = .35`.
+  Fase ini sengaja mempertahankan 4 garis independen: menguncupkan populasi ke satu
+  juara sejak awal membuat pencarian lap pertama jauh lebih lambat.
+- **Fase juara** (`state.champStarted`, di-set saat `car.laps > 0`):
+  - `champBrain` = otak dengan fitness terbaik lintas generasi. Ia dijalankan **tanpa
+    mutasi di `champSlot`**, yaitu slot start asal tempat ia mencetak rekor. Jangan
+    memindahkannya ke slot 0: posisi/lateral start tiap slot berbeda, dan otak yang
+    bagus di satu slot bisa langsung keluar aspal di slot lain.
+  - Slot lain memakai `slotElite[i] || slotElite[i ^ 2] || champBrain` sebagai base
+    (`i ^ 2` = slot dengan lateral start sama). `slotElite[i]` hanya diisi oleh mobil
+    yang benar-benar `laps > 0` di slot itu, jadi slot mengunci otak yang terbukti
+    bekerja dengan spawn-nya sendiri.
+  - **Generasi genap** (dan satu generasi `champWarmup` tepat setelah fase juara
+    dimulai): semua base dijalankan apa adanya. Ini menjamin mobil yang sudah bisa lap
+    tetap tampil dan sekaligus menguji elit pinjaman di slot yang belum punya elit.
+    **Generasi ganjil**: mutasi kecil dari base — `SIGMAS_AFTER[i]` bila slot sudah
+    punya elit, `SIGMAS_ADAPT[i]` bila belum — dengan boost `min(2, 1 + noImprove/60)`.
+    Peluang `IMMIGRANT = .05` mengganti satu anak dengan otak acak.
+- Jangan kembalikan ke "semua mobil selalu mutasi dari elit sendiri" (tanpa juara):
+  hasilnya best-ever 2–3 lap tetapi tampilan sehari-hari 0.2–0.8 lap karena otak
+  terbaik tidak pernah diuji ulang. Jangan juga menguncupkan ke 1 juara + mutasi sejak
+  generasi 1: lap pertama jadi sangat lambat/seed-dependent.
+- Jangan mengubah `SIGMAS`/`SIGMAS_AFTER`/`SIGMAS_ADAPT`/`MUT_RATE` tanpa menguji
+  `tools/headless.js` banyak seed. Pengukuran 2026-12-07 (600 gen, 8 seed) dengan
+  konfigurasi sekarang: lap pertama gen 51–394; 18–56% generasi punya 4 mobil lap;
+  rata-rata lap per mobil pada 25 gen terakhir ≥0,56 di semua seed.
+- `crossover()` di `js/brain.js` tetap campuran acak per bobot, bukan potong satu titik;
+  hanya bahan awal mutasi.
+- `Storage.save()` dipanggil tiap 5 generasi **setelah** populasi berikutnya dibentuk.
+  Isi: rekor (`gen`, `best`, `bestScore`, `bestLap`, `sectors`, `carBest`), `hist`,
+  `brains` (= `nextBrains`), `bestBrains`, `slotBest`, `slotElite`, `slotEliteFit`,
+  `champ`, `champFit`, `champSlot`, `champStarted`.
 
 ### UI & render
 - Bahasa antarmuka **Indonesia**. Jika mengubah aturan reward atau angka bonus, perbarui
@@ -169,10 +244,11 @@ render, dan evolusi selalu sinkron.
   di `main.js` bila menambah metrik.
 - Tiap kartu menampilkan `Lap Terbaik` (`state.carBestLap[i]`), `Lap Sekarang`
   (stopwatch `stepCount - car.lapStartStep`), `Lap Terakhir` (`state.carLastLap[i]`),
-  `Jarak`, `Reward` (`car.dist + car.bonus`, poin generasi berjalan), `Sektor`
+  `Jarak`, `Reward` (`Sim.scoreOf(car)` = jarak + checkpoint/lap − penalti), `Sektor`
   (`car.cpPtr`), dan `Km/j`. Kartu diberi class `.lead` untuk
   pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat rekor lap mobil itu
-  dipecahkan (`state.carLapFlash[i] > 0`).
+  dipecahkan (`state.carLapFlash[i] > 0`). Status mobil mati menampilkan
+  `Keluar −40` agar penalti terlihat.
 - `hLap` = rekor lap global (berkedip lewat class `.flash` pada `#statLap` saat
   `state.lapFlash > 0`). `state.lastLap/Name`, `state.bestLap/Name` diisi di
   `Sim.crossCp`; `state.carBestLap/carLastLap` diisi di kurung yang sama.
@@ -189,13 +265,37 @@ Tidak ada test otomatis. Setelah perubahan:
 
 1. Buka `index.html` (atau via `python -m http.server`), pastikan tidak ada error di
    console dan semua `<script>` termuat berurutan (`RA.CFG` … `RA.Sim.state` ada).
-2. Cek mobil bergerak maju, sensor tampil, HUD (generasi, lap rekor, lap sekarang, lap
-   terakhir, sektor, hidup, km/j) terisi. Pastikan mobil tidak bisa mundur walau direm.
+2. Cek mobil bergerak maju (start sudah ±42 km/j), sensor tampil, HUD (generasi, lap
+   rekor, lap sekarang, lap terakhir, sektor, hidup, km/j, reward) terisi. Pastikan
+   mobil tidak bisa mundur walau direm dan reward menampilkan pengurangan saat mobil
+   keluar aspal.
 3. Tekan `25×` lalu `Pause`, `Reset`, dan toggle sensor.
 4. Biarkan sampai generasi ≥ 5, lalu reload halaman untuk memastikan `localStorage`
    memuat otak tiap mobil dan tidak crash. Setelah `Reset`, reload harus kembali ke
    generasi 1.
 5. Untuk perubahan trek: pastikan mobil start menghadap arah balap dan tidak langsung mati.
+
+Untuk perubahan evolusi/fisika, ukur dulu tanpa browser:
+
+```
+node tools/headless.js 200 1     # generasi, seed
+```
+
+Harness memuat `js/*.js` dengan stub DOM/canvas (grid occupancy dihitung ulang dari
+jarak ke polyline), lalu mencetak jarak terbaik, generasi lap pertama, jumlah generasi
+yang punya lap, **jumlah generasi dengan keempat mobil lap**, `slotBest`, **waktu/km/j
+lap tercepat** (global dan rata-rata 25 generasi terakhir), rata-rata tampilan 25
+generasi terakhir, dan rata-rata lap per mobil. Bandingkan minimal 5–8 seed:
+hasil neuroevolusi di sini masih bimodal (ada lap utuh atau mentok ±0,4 lap), dan satu
+seed tidak cukup untuk menyimpulkan. Override eksperimen tersedia lewat env:
+`MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `SIGMAS_ADAPT`, `MIGRATE`, `XOVER`,
+`IMMIGRANT`, `LINE_W`, `PACE_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`, `LAP_SPEED_CAP`,
+`CRASH_PEN`, `START_V`, `MAX_STEPS`, `POP`.
+- Kecepatan lap praktis dibatasi fisika (grip 5 g, radius tikungan trek): plateau
+  sekitar 100–125 km/j. Jadi pengukuran 2026-12-08 dengan reward berskala kecepatan
+  menunjukkan perbaikan kecil (rata-rata lap tercepat 25 gen terakhir ~104 → ~106 km/j
+  di 4 seed, 400 gen), bukan lompatan besar. Jangan menyimpulkan reward gagal hanya
+  karena lap km/j tidak naik drastis.
 
 ## Jebakan yang diketahui
 
@@ -208,12 +308,32 @@ Tidak ada test otomatis. Setelah perubahan:
   `random` saat ini mengabaikannya. Jangan menambahkan parameter yang mengubah perilaku
   tanpa memeriksa pemanggil ini.
 - `bestSector[0]` tidak dipakai (lap penuh memakai `bestLap`); HUD menghitung 11 sektor.
-- Tiap mobil berevolusi sendiri (1+1 hill-climbing). Tidak ada imigran acak selain Reset,
-  jadi satu garis bisa lama tertahan di lokal optimum; `slotStall` memperbesar langkah
-  mutasi (hingga 3×) sebagai jalan keluar. Jangan mengubah `SIGMAS`/`MUT_RATE` tanpa
-  menguji beberapa ratus generasi headless.
-- `state.bestBrains` **wajib** dipulihkan saat bootstrap dari `localStorage` (lihat
-  `main.js`). Kalau `slotBest` dimuat tetapi `bestBrains` kosong, `evolve()` memakai
-  fallback otak mobil berjalan (aman, tapi progres tersimpan hilang) — jangan diandalkan.
+- Penyebab utama "generasi 100 masih bodoh" yang sudah diperbaiki dan **jangan
+  dikembalikan**: (a) output gas/rem terpisah yang saling meniadakan sehingga ~95% otak
+  acak hanya diam, (b) mobil berputar di tempat memakai 5.200 langkah penuh (sekarang
+  `STALL_STEPS`), (c) bonus lap yang hancur karena memakai `1 - lapTime/MAX_STEPS`
+  (lulusan 4.800 langkah hanya dapat ±35 poin), dan (d) otak terbaik tidak pernah diuji
+  ulang (sekarang juara + elit slot).
+- **Jangan menambah penalti waktu** (`-k * stepsAlive/MAX_STEPS`) atau penalti keluar
+  aspal yang diskalakan sisa jarak. Keduanya membuat mobil yang diam/berhenti cepat
+  mendapat fitness lebih baik daripada mobil yang maju lalu keluar aspal; evolusi
+  langsung macet di 0,1–0,4 lap. Penalti harus tetap dan lebih kecil dari satu ruas.
+- **Jangan memindahkan juara ke slot lain tanpa evaluasi.** `champSlot` disimpan justru
+  karena hasil satu otak bergantung pada posisi/lateral start slot. Demikian pula
+  `slotElite[i]` hanya boleh diisi oleh mobil yang lap di slot itu; meminjam elit slot
+  lain boleh, tetapi harus diuji dulu (generasi genap).
+- Generasi genap sengaja tidak bereksplorasi (semua base dijalankan apa adanya). Kalau
+  mengubah paritas ini, ukur ulang: eksplorasi yang terlalu sering menurunkan jumlah
+  mobil yang lap, terlalu jarang membuat juara tidak pernah membaik.
+- Pencarian hanya punya 4 evaluasi/generasi. Menaikkan `POP` (mis. 8) menambah
+  evaluasi, tetapi mengubah jumlah mobil di layar dan jumlah kartu HUD. Kalau POP
+  diubah, `COLORS`/`NAMES`/`SIGMAS`/`SIGMAS_AFTER`/`SIGMAS_ADAPT` harus ikut, dan
+  `.huds` sudah `repeat(4, 1fr)` jadi 8 kartu otomatis menjadi 2 baris.
+- `state.nextBrains` (populasi berikutnya) dan `champBrain`/`slotElite` **wajib**
+  dipulihkan saat bootstrap dari `localStorage` (lihat `main.js`/`applySaved`). Tanpa
+  itu, mode juara dan elit slot hilang setiap reload dan tiga mobil harus beradaptasi
+  ulang. Save lama (tanpa `champ`/`bestBrains`) tetap dimuat: `main.js` memakai
+  populasi tersimpan sebagai induk dan mengosongkan `slotBest` karena skala fitness
+  berubah.
 - `Sim.evolve()` memanggil `RA.Storage.save()`. Saat menguji `sim.js` tanpa memuat
   `storage.js`, sediakan stub `RA.Storage.save` agar tidak error.

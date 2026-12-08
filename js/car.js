@@ -4,9 +4,9 @@
 (function (RA) {
 "use strict";
 
-const { NIN, SENSE_ANG, SENSE_LEN, CAR_SCALE, PH } = RA.CFG;
+const { NIN, SENSE_ANG, SENSE_LEN, CAR_SCALE, PH, TRACK_W } = RA.CFG;
 const { clamp } = RA.util;
-const { isTrack } = RA.Track;
+const { isTrack, cl, N } = RA.Track;
 
 // sensor: 5 jarak dinding + kecepatan maju, slip, laju putar
 function sense(car) {
@@ -23,6 +23,19 @@ function sense(car) {
   s[5] = clamp(car.vx / 4, -1, 1);        // kecepatan maju
   s[6] = clamp(car.vy / 1.5, -1, 1);      // kecepatan samping (slip)
   s[7] = clamp(car.r / .05, -1, 1);       // laju putar
+
+  // posisi mobil terhadap garis tengah: offset tegak lurus + selisih arah.
+  // Ini semacam "proprioception" supaya otak tidak perlu menebak dari 5 sinar.
+  const idx = car.idx;
+  const a = cl[idx], b = cl[(idx + 1) % N];
+  const tan = Math.atan2(b.y - a.y, b.x - a.x);
+  const dx = car.x - a.x, dy = car.y - a.y;
+  s[8] = clamp((dx * Math.sin(tan) - dy * Math.cos(tan)) / (TRACK_W * .5), -1, 1);
+  let herr = tan - car.psi;
+  while (herr > Math.PI) herr -= 2 * Math.PI;
+  while (herr < -Math.PI) herr += 2 * Math.PI;
+  s[9] = clamp(herr / .8, -1, 1);
+  car.off = s[8];                         // dipakai fitness: makin dekat tengah makin baik
   return s;
 }
 
@@ -35,9 +48,12 @@ function step(car) {
   car.sensors = inp;
   const out = RA.Brain.forward(car.brain, inp);
 
-  const throttle = (out[0] + 1) * .5;   // 0..1
-  const brake = (out[1] + 1) * .5;      // 0..1
-  const steer = out[2];                 // -1..1
+  // out[0] bertanda: positif gas, negatif rem. Satu sinyal tidak bisa saling
+  // meniadakan seperti dua output gas/rem terpisah.
+  const drive = out[0];                  // -1..1
+  const throttle = drive > 0 ? drive : 0;   // 0..1
+  const brake = drive < 0 ? -drive : 0;     // 0..1
+  const steer = out[1];                 // -1..1
 
   const spd = Math.hypot(car.vx, car.vy);
   const delta = steer * PH.maxSteer / (1 + .05 * spd * spd);
