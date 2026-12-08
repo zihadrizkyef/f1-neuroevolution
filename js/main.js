@@ -9,7 +9,6 @@ const S = RA.Sim.state;
 
 let paused = false;
 let speed = 4;
-let showSensors = true;
 let hudTick = 0;
 
 const elGen = document.getElementById('hGen');
@@ -45,7 +44,6 @@ const cards = COLORS.map((color, i) => {
       '<div class="cs"><div class="k">Lap Sekarang</div><div class="v" data-f="cur">—</div></div>' +
       '<div class="cs"><div class="k">Lap Terakhir</div><div class="v" data-f="last">—</div></div>' +
       '<div class="cs"><div class="k">Jarak</div><div class="v" data-f="dist">0.00 <small>lap</small></div></div>' +
-      '<div class="cs"><div class="k">Reward</div><div class="v" data-f="reward">0 <small>poin</small></div></div>' +
       '<div class="cs"><div class="k">Sektor</div><div class="v" data-f="sec">0/' + (N_CP - 1) + '</div></div>' +
       '<div class="cs"><div class="k">Km/j</div><div class="v" data-f="spd">0</div></div>' +
     '</div>' +
@@ -59,7 +57,6 @@ const cards = COLORS.map((color, i) => {
     cur: q('[data-f="cur"]'),
     last: q('[data-f="last"]'),
     dist: q('[data-f="dist"]'),
-    reward: q('[data-f="reward"]'),
     sec: q('[data-f="sec"]'),
     spd: q('[data-f="spd"]'),
     status: q('.car-status'),
@@ -91,25 +88,13 @@ function updateHud() {
 
     ui.dist.innerHTML = (Math.max(0, car.dist) / N).toFixed(2) + ' <small>lap</small>';
 
-    // poin generasi berjalan: +1 per ruas + checkpoint/lap − penalti keluar aspal
-    const reward = Math.max(0, RA.Sim.scoreOf(car));
-    ui.reward.innerHTML = Math.round(reward) + ' <small>poin</small>';
-
     // cpPtr = checkpoint berikutnya; 0 setelah CP terakhir berarti tinggal finish
     const secDone = !running ? 0 : (car.cpPtr === 0 ? N_CP - 1 : car.cpPtr);
     ui.sec.textContent = secDone + '/' + (N_CP - 1);
     ui.bar.style.width = (secDone / (N_CP - 1) * 100).toFixed(1) + '%';
 
     ui.spd.textContent = Math.round(car.spd * KMH);
-    // penalti tampil sesaat di status: tabrakan (merah) dan terlalu lambat (kuning)
-    const hitOn = car.alive && car.hitFlash > 0;
-    const slowOn = car.alive && !hitOn && car.slowFlash > 0;
-    ui.card.classList.toggle('hit', hitOn);
-    ui.card.classList.toggle('slow', slowOn);
-    ui.status.textContent = !car.alive ? 'Keluar −' + Math.round(car.pen)
-      : hitOn ? 'Tabrak −' + Math.round(car.hitPts)
-      : slowOn ? 'Pelan −' + Math.round(car.slowPts)
-      : 'Hidup';
+    ui.status.textContent = car.alive ? 'Hidup' : 'Keluar';
   });
 
   RA.Render.spark(S.hist);
@@ -120,10 +105,6 @@ function tick() {
   if (!paused) for (let s = 0; s < speed; s++) RA.Sim.simStep();
   for (let k = 0; k < N_CP; k++) if (S.cpFlash[k] > 0) S.cpFlash[k] -= 1;
   for (let i = 0; i < POP; i++) if (S.carLapFlash[i] > 0) S.carLapFlash[i] -= 1;
-  for (const c of S.cars) {
-    if (c.hitFlash > 0) c.hitFlash--;
-    if (c.slowFlash > 0) c.slowFlash--;
-  }
   if (S.lapFlash > 0) S.lapFlash -= 1;
 }
 
@@ -131,7 +112,7 @@ function loop() {
   if (!document.hidden) {
     tick();
     RA.Render.syncMarks();                    // generasi baru → bekas ban lama dibersihkan
-    RA.Render.render(showSensors);
+    RA.Render.render();
     if (++hudTick % 6 === 0) updateHud();
   }
   requestAnimationFrame(loop);
@@ -181,12 +162,6 @@ document.querySelectorAll('.spd').forEach(b => {
     document.querySelectorAll('.spd').forEach(x => x.classList.toggle('on', x === b));
   };
 });
-
-const bSense = document.getElementById('bSense');
-bSense.onclick = () => {
-  showSensors = !showSensors;
-  bSense.textContent = 'Sensor: ' + (showSensors ? 'on' : 'off');
-};
 
 document.getElementById('bReset').onclick = () => {
   RA.Sim.resetTraining();

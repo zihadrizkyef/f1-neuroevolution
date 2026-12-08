@@ -1,6 +1,8 @@
 // ───────────────────────────── otak ─────────────────────────────
-// MLP sederhana 12→12→2 dengan bobot flat. Layout bobot harus konsisten
+// MLP sederhana (NIN→12→2) dengan bobot flat. Layout bobot harus konsisten
 // dengan NW = NIN*NHID + NHID + NHID*NOUT + NOUT.
+// Baseline sekarang NIN = 0: tanpa input, keluaran hanya ditentukan bias dan
+// bobot keluaran. `forward` tetap aman untuk NIN = 0 (loop input dilewati).
 (function (RA) {
 "use strict";
 

@@ -81,40 +81,9 @@ load('config');
 if (process.env.MUT_RATE) global.RA.CFG.MUT_RATE = Number(process.env.MUT_RATE);
 if (process.env.SIGMAS) global.RA.CFG.SIGMAS = process.env.SIGMAS.split(',').map(Number);
 if (process.env.SIGMAS_AFTER) global.RA.CFG.SIGMAS_AFTER = process.env.SIGMAS_AFTER.split(',').map(Number);
-if (process.env.CP_REWARD) global.RA.CFG.CP_REWARD = Number(process.env.CP_REWARD);
-if (process.env.LAP_REWARD) global.RA.CFG.LAP_REWARD = Number(process.env.LAP_REWARD);
-if (process.env.LAP_FIT_BONUS) global.RA.CFG.LAP_FIT_BONUS = Number(process.env.LAP_FIT_BONUS);
-if (process.env.LAP_REF_KMH) global.RA.CFG.LAP_REF_KMH = Number(process.env.LAP_REF_KMH);
-if (process.env.LAP_SPEED_CAP) global.RA.CFG.LAP_SPEED_CAP = Number(process.env.LAP_SPEED_CAP);
-if (process.env.CRASH_PEN) global.RA.CFG.CRASH_PEN = Number(process.env.CRASH_PEN);
-if (process.env.CAR_HIT_PEN) global.RA.CFG.CAR_HIT_PEN = Number(process.env.CAR_HIT_PEN);
-if (process.env.CAR_HIT_R) global.RA.CFG.CAR_HIT_R = Number(process.env.CAR_HIT_R);
-if (process.env.HIT_CD) global.RA.CFG.HIT_CD = Number(process.env.HIT_CD);
-if (process.env.HIT_GRACE) global.RA.CFG.HIT_GRACE = Number(process.env.HIT_GRACE);
-if (process.env.HIT_GATE) global.RA.CFG.HIT_GATE = process.env.HIT_GATE;
-if (process.env.SLOW_KMH) global.RA.CFG.SLOW_KMH = Number(process.env.SLOW_KMH);
-if (process.env.SLOW_STEPS) global.RA.CFG.SLOW_STEPS = Number(process.env.SLOW_STEPS);
-if (process.env.SLOW_PEN) global.RA.CFG.SLOW_PEN = Number(process.env.SLOW_PEN);
-if (process.env.SLOW_GATE) global.RA.CFG.SLOW_GATE = process.env.SLOW_GATE;
-if (process.env.PACE_W) global.RA.CFG.PACE_W = Number(process.env.PACE_W);
-if (process.env.SEC_REWARD) global.RA.CFG.SEC_REWARD = Number(process.env.SEC_REWARD);
-if (process.env.SEC_W) global.RA.CFG.SEC_W = Number(process.env.SEC_W);
-if (process.env.SEC_BASE_KMH) global.RA.CFG.SEC_BASE_KMH = Number(process.env.SEC_BASE_KMH);
-if (process.env.SEC_REF_KMH) global.RA.CFG.SEC_REF_KMH = Number(process.env.SEC_REF_KMH);
-if (process.env.SEC_CAP) global.RA.CFG.SEC_CAP = Number(process.env.SEC_CAP);
-if (process.env.SEC_GATE) global.RA.CFG.SEC_GATE = process.env.SEC_GATE;
-for (const k of ['CORNER_K', 'CORNER_ANG', 'CORNER_PEAK', 'CORNER_GAP', 'EXIT_AFTER', 'EXIT_REWARD',
-                 'EXIT_W', 'EXIT_BASE_KMH', 'EXIT_REF_KMH', 'EXIT_CAP']) {
-  if (process.env[k]) global.RA.CFG[k] = Number(process.env[k]);
-}
-if (process.env.EXIT_GATE) global.RA.CFG.EXIT_GATE = process.env.EXIT_GATE;
-if (process.env.ZIG_W) global.RA.CFG.ZIG_W = Number(process.env.ZIG_W);
-if (process.env.P1_REWARD) global.RA.CFG.P1_REWARD = Number(process.env.P1_REWARD);
-if (process.env.POS_W) global.RA.CFG.POS_W = Number(process.env.POS_W);
 if (process.env.IMMIGRANT) global.RA.CFG.IMMIGRANT = Number(process.env.IMMIGRANT);
 if (process.env.MAX_STEPS) global.RA.CFG.MAX_STEPS = Number(process.env.MAX_STEPS);
 if (process.env.START_V) global.RA.CFG.START_V = Number(process.env.START_V);
-if (process.env.SENSE_LEN) global.RA.CFG.SENSE_LEN = Number(process.env.SENSE_LEN);
 if (process.env.XOVER) global.RA.CFG.XOVER = Number(process.env.XOVER);
 if (process.env.RESTART_GENS) global.RA.CFG.RESTART_GENS = Number(process.env.RESTART_GENS);
 if (process.env.RESTART_N) global.RA.CFG.RESTART_N = Number(process.env.RESTART_N);
@@ -145,21 +114,7 @@ if (process.env.NHID) {
   C.NHID = Number(process.env.NHID);
   C.NW = C.NIN * C.NHID + C.NHID + C.NHID * C.NOUT + C.NOUT;
 }
-if (process.env.SENSE_EXTRA) {
-  // none | lead | side | preview | both. Jumlah input tambahan harus sama dengan
-  // EXTRA_N di js/config.js, kalau tidak NW dan layout bobot jadi meleset.
-  const C = global.RA.CFG;
-  const extra = { none: 0, lead: 1, side: 2, preview: 2, both: 4 };
-  C.SENSE_EXTRA = process.env.SENSE_EXTRA;
-  C.NIN = 10 + (extra[C.SENSE_EXTRA] || 0);
-  C.NW = C.NIN * C.NHID + C.NHID + C.NHID * C.NOUT + C.NOUT;
-}
-if (process.env.LEAD_RANGE) global.RA.CFG.LEAD_RANGE = Number(process.env.LEAD_RANGE);
-if (process.env.LEAD_SIDE) global.RA.CFG.LEAD_SIDE = Number(process.env.LEAD_SIDE);
-if (process.env.LEAD_SPD_REF) global.RA.CFG.LEAD_SPD_REF = Number(process.env.LEAD_SPD_REF);
-if (process.env.LEAD_GATE) global.RA.CFG.LEAD_GATE = process.env.LEAD_GATE;
-if (process.env.PREVIEW_ANG) global.RA.CFG.PREVIEW_ANG = Number(process.env.PREVIEW_ANG);
-if (process.env.SIDE_LEN) global.RA.CFG.SIDE_LEN = Number(process.env.SIDE_LEN);
+// NIN bisa dinaikkan saat sensor mulai ditambahkan kembali.
 if (process.env.NIN) {
   const C = global.RA.CFG;
   C.NIN = Number(process.env.NIN);
@@ -229,8 +184,6 @@ while (S.gen <= targetGen) {
     const dists = last.map(s => s.dist);
     const laps = last.map(s => s.laps);
     const lapKmh = Math.max(...last.map(s => s.lapKmh || 0));
-    const leadIdx = dists.indexOf(Math.max(...dists));
-    const lead = last[leadIdx];
     gens.push({
       gen: genBefore,
       slots: last,
@@ -240,8 +193,7 @@ while (S.gen <= targetGen) {
       fullCars: laps.filter(v => v >= 1).length,
       lapKmh,
       stepCount: prevStep + 1,
-      kmh: cur.spdN ? (cur.spdSum / cur.spdN) * KMH : 0,
-      leadZig: lead.dist > 1 ? (lead.zig || 0) / lead.dist : 0
+      kmh: cur.spdN ? (cur.spdSum / cur.spdN) * KMH : 0
     });
     if (process.env.TRACE) {
       const lo = Number(process.env.TRACE) || 0;
@@ -251,8 +203,7 @@ while (S.gen <= targetGen) {
           ' lap=' + s.laps +
           ' kmh=' + (s.lapKmh || 0).toFixed(0) +
           ' fit=' + s.fit.toFixed(0) +
-          ' sec=' + (s.secPts || 0).toFixed(0) +
-          ' alive=' + (s.pen ? 0 : 1)
+          ' alive=' + (s.alive ? 1 : 0)
         ).join(' | '));
       }
     }
@@ -298,28 +249,6 @@ const tailCarLaps = Array.from({ length: POP }, (_, i) => {
 });
 console.log('tampilan 25 gen terakhir (rata-rata jarak terjauh):', visAvg.toFixed(2), 'lap');
 console.log('lap rata-rata per mobil (25 gen terakhir):', tailCarLaps.join(' '));
-const tailPos = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.posPts || 0), 0) / POP, 0) / tail.length;
-console.log('reward posisi 25 gen terakhir (rata-rata per mobil):', tailPos.toFixed(1), 'poin');
-const tailSec = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.secPts || 0), 0) / POP, 0) / tail.length;
-console.log('poin kecepatan sektor 25 gen terakhir (rata-rata per mobil):', tailSec.toFixed(1), 'poin');
-const tailExit = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.exitPts || 0), 0) / POP, 0) / tail.length;
-console.log('poin keluar tikungan 25 gen terakhir (rata-rata per mobil):', tailExit.toFixed(1), 'poin');
-let exN = 0, exS = 0;
-for (const g of tail) for (const s of g.slots) { exN += s.exitN || 0; exS += s.exitSum || 0; }
-console.log('kecepatan keluar tikungan 25 gen terakhir (rata-rata, semua mobil):', (exN ? exS / exN : 0).toFixed(1),
-            'km/j | tikungan:', RA.Track.CORNERS.length, '| titik keluar:', RA.Track.EXITS.join(','));
-const tailHit = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.hits || 0), 0) / POP, 0) / tail.length;
-console.log('penalti tabrakan 25 gen terakhir (rata-rata per mobil):', tailHit.toFixed(1), 'poin');
-const tailSlow = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.slow || 0), 0) / POP, 0) / tail.length;
-console.log('penalti lambat 25 gen terakhir (rata-rata per mobil):', tailSlow.toFixed(1), 'poin');
-// zigzag = osilasi setir (sudah dihaluskan) per satuan jarak; penalti per lap
-// = zig × ZIG_W × N. Makin kecil, makin mulus jalur mobil.
-const tailZig = tail.reduce((a, g) => a + g.slots.reduce(
-  (b, s) => b + (s.dist > 1 ? (s.zig || 0) / s.dist : 0), 0) / POP, 0) / tail.length;
-console.log('zigzag 25 gen terakhir (Δsetir halus per jarak):', tailZig.toFixed(4),
-            '| penalti ~' + (tailZig * RA.CFG.ZIG_W * N).toFixed(1), 'poin/lap');
-const leadZigAvg = tail.reduce((a, g) => a + (g.leadZig || 0), 0) / tail.length;
-console.log('zigzag pemimpin 25 gen terakhir:', leadZigAvg.toFixed(4));
 
 console.log('\ngen | jarak (lap) | lap | km/j | lap km/j | step');
 const show = new Set([1, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, targetGen]);

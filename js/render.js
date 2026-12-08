@@ -1,10 +1,10 @@
 // ───────────────────────────── render ─────────────────────────────
 // Semua gambar kanvas: latar rumput, aspal, garis start, checkpoint, mobil,
-// bekas ban, dan sparkline HUD.
+// bekas ban, dan sparkline HUD. Baseline ini belum menggambar sensor.
 (function (RA) {
 "use strict";
 
-const { W, H, TRACK_W, N_CP, CAR_SCALE, SENSE_ANG, SENSE_LEN, KMH } = RA.CFG;
+const { W, H, TRACK_W, N_CP, CAR_SCALE } = RA.CFG;
 const { clamp } = RA.util;
 const { cl, N, CP, trackPath } = RA.Track;
 
@@ -155,60 +155,7 @@ function drawArrows(c) {
   ctx.restore();
 }
 
-// Indikator "mobil di depan": garis putus-putus dari mobil kita ke mobil
-// terdekat yang ada di depan (kerucut LEAD_RANGE/LEAD_SIDE yang sama dengan
-// sensor) plus kecepatannya dalam km/j. Warnanya mengikuti selisih kecepatan:
-// kuning = mobil depan lebih lambat (perlu mengerem), biru = lebih cepat.
-// Hanya tampil saat sensor dinyalakan; ini indikator visual, bukan input otak.
-// Garis digambar SEBELUM mobil (supaya tidak menutupi bodi); label km/j
-// digambar SESUDAH mobil (supaya tidak tertimpa saat mobil berdekatan).
-const LEAD_FONT = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
-
-function drawLeadLinks(show) {
-  if (!show) return;
-  const cars = RA.Sim.state.cars;
-  ctx.save();
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([4, 5]);
-  for (const c of cars) {
-    const o = c.leadRef;
-    // label tetap ditampilkan walau mobil depan sudah keluar aspal: itu justru
-    // informasi berguna (mobil di depan melambat/berhenti)
-    if (!c.alive || !o) continue;
-    const rel = (o.spd - c.spd) * KMH;
-    const col = rel < 0 ? 'rgba(250,204,21,' : 'rgba(56,189,248,';
-    ctx.strokeStyle = col + (o.alive ? '.55)' : '.35)');
-    const cs = Math.cos(c.psi), sn = Math.sin(c.psi);
-    ctx.beginPath();
-    ctx.moveTo(c.x + cs * 8, c.y + sn * 8);
-    ctx.lineTo(o.x, o.y);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function drawLeadLabels(show) {
-  if (!show) return;
-  ctx.save();
-  ctx.font = LEAD_FONT;
-  ctx.textAlign = 'center';
-  for (const c of RA.Sim.state.cars) {
-    const o = c.leadRef;
-    if (!c.alive || !o) continue;
-    const rel = (o.spd - c.spd) * KMH;
-    const col = rel < 0 ? 'rgba(250,204,21,' : 'rgba(56,189,248,';
-    const mx = (c.x + o.x) / 2, my = (c.y + o.y) / 2;
-    const label = (o.spd * KMH).toFixed(0) + ' km/j';
-    const tw = ctx.measureText(label).width;
-    ctx.fillStyle = 'rgba(9,14,20,.75)';
-    ctx.fillRect(mx - tw / 2 - 3, my - 14, tw + 6, 12);
-    ctx.fillStyle = col + '.95)';
-    ctx.fillText(label, mx, my - 4.5);
-  }
-  ctx.restore();
-}
-
-function drawCar(c, showSensors, leader) {
+function drawCar(c, leader) {
   const delta = c.act ? c.act.delta : 0;
 
   ctx.save();
@@ -217,47 +164,6 @@ function drawCar(c, showSensors, leader) {
   drawArrows(c);
 
   ctx.translate(c.x, c.y);
-
-  // kilau benturan: cincin merah melebar sesaat setelah menabrak mobil lain
-  if (c.hitFlash > 0) {
-    const f = clamp(c.hitFlash / 30, 0, 1);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(248,113,113,' + (.7 * f) + ')';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, 10 + (1 - f) * 12, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // kilau "terlalu lambat": cincin kuning tipis saat hukuman lambat kena
-  if (c.slowFlash > 0) {
-    const f = clamp(c.slowFlash / 45, 0, 1);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(250,204,21,' + (.55 * f) + ')';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 8 + (1 - f) * 6, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if (showSensors && c.alive && c.sensors) {
-    ctx.save();
-    ctx.rotate(c.psi);
-    ctx.strokeStyle = 'rgba(255,255,255,.13)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < SENSE_ANG.length; i++) {
-      const a = SENSE_ANG[i];
-      const len = (1 - c.sensors[i]) * SENSE_LEN;
-      ctx.beginPath();
-      ctx.moveTo(4, 0);
-      ctx.lineTo(4 + Math.cos(a) * len, Math.sin(a) * len);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
   ctx.rotate(c.psi);
   ctx.scale(CAR_SCALE, CAR_SCALE);
 
@@ -331,7 +237,7 @@ function drawCar(c, showSensors, leader) {
   ctx.restore();
 }
 
-function render(showSensors) {
+function render() {
   const S = RA.Sim.state;
   ctx.fillStyle = grassPattern;
   ctx.fillRect(0, 0, W, H);
@@ -357,12 +263,10 @@ function render(showSensors) {
   mctx.fillRect(0, 0, W, H);
   mctx.globalCompositeOperation = 'source-over';
 
-  // penanda kuning = mobil yang sedang memimpin (skor tertinggi)
+  // penanda kuning = mobil yang sedang memimpin (jarak terjauh)
   let leader = null;
   for (const c of S.cars) if (c.alive && (!leader || c.score > leader.score)) leader = c;
-  drawLeadLinks(showSensors);
-  for (const c of S.cars) drawCar(c, showSensors, c === leader);
-  drawLeadLabels(showSensors);
+  for (const c of S.cars) drawCar(c, c === leader);
 }
 
 // sparkline jarak maksimum per generasi
