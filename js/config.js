@@ -45,6 +45,22 @@ const PACE_W = .10;                       // poin per km/j rata-rata (dorong leb
 const LAP_REF_KMH = 100;                  // km/j acuan untuk bonus lap penuh
 const LAP_SPEED_CAP = 2;                  // batas atas pengali bonus lap
 
+// ── posisi balap (mengejar P1) ──
+// P1 = jarak terjauh di antara mobil. Tiap kali mobil melewati checkpoint
+// dalam keadaan memimpin, ia dapat P1_REWARD. Dihitung per kejadian (seperti
+// checkpoint biasa), bukan per langkah, supaya tidak bisa dipanen oleh mobil
+// yang berputar/osilasi peringkat. Untuk mendapatkannya mobil harus benar-
+// benar menyalip pemimpin sebelum checkpoint berikutnya. Mobil yang diam atau
+// keluar aspal tidak mendapat poin posisi.
+const P1_REWARD = 12;                     // poin per checkpoint yang dilewati sebagai P1
+// Bobot seleksi kecil: reward posisi penuh tetap tampil di HUD, tetapi hanya
+// 10% masuk fitness. Bobot besar membuat slotBest/champFit terkunci oleh
+// generasi yang kebetulan banyak memimpin checkpoint, sehingga otak yang lebih
+// cepat tidak pernah menggantikannya. Diukur 20 seed × 400 generasi: POS_W .1
+// setara baseline (generasi berlap 284 vs 287, lap tercepat 101,0 vs 101,9 km/j),
+// sedangkan POS_W 1 (300 generasi) menurunkan generasi berlap 191 → 153.
+const POS_W = .1;                         // bobot reward posisi pada fitness seleksi
+
 // ── otak: MLP 10→12→2 ──
 // In = 5 jarak dinding + kecepatan/slip/putaran + offset & arah trek.
 // Out[0] = gas/rem bertanda (+ gas, − rem), out[1] = setir. Satu output bertanda
@@ -110,7 +126,7 @@ RA.CFG = {
   W, H,
   TRACK_W, CELL, GW, GH, TRACK_STR,
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
-  CRASH_PEN, LINE_W, PACE_W,
+  CRASH_PEN, LINE_W, PACE_W, P1_REWARD, POS_W,
   NIN, NHID, NOUT, NW,
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
   POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, COLORS, NAMES,

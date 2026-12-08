@@ -89,6 +89,8 @@ if (process.env.LAP_SPEED_CAP) global.RA.CFG.LAP_SPEED_CAP = Number(process.env.
 if (process.env.CRASH_PEN) global.RA.CFG.CRASH_PEN = Number(process.env.CRASH_PEN);
 if (process.env.LINE_W) global.RA.CFG.LINE_W = Number(process.env.LINE_W);
 if (process.env.PACE_W) global.RA.CFG.PACE_W = Number(process.env.PACE_W);
+if (process.env.P1_REWARD) global.RA.CFG.P1_REWARD = Number(process.env.P1_REWARD);
+if (process.env.POS_W) global.RA.CFG.POS_W = Number(process.env.POS_W);
 if (process.env.IMMIGRANT) global.RA.CFG.IMMIGRANT = Number(process.env.IMMIGRANT);
 if (process.env.MAX_STEPS) global.RA.CFG.MAX_STEPS = Number(process.env.MAX_STEPS);
 if (process.env.START_V) global.RA.CFG.START_V = Number(process.env.START_V);
@@ -238,6 +240,8 @@ const tailCarLaps = Array.from({ length: POP }, (_, i) => {
 });
 console.log('tampilan 25 gen terakhir (rata-rata jarak terjauh):', visAvg.toFixed(2), 'lap');
 console.log('lap rata-rata per mobil (25 gen terakhir):', tailCarLaps.join(' '));
+const tailPos = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.posPts || 0), 0) / POP, 0) / tail.length;
+console.log('reward posisi 25 gen terakhir (rata-rata per mobil):', tailPos.toFixed(1), 'poin');
 
 console.log('\ngen | jarak (lap) | lap | km/j | lap km/j | step');
 const show = new Set([1, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, targetGen]);

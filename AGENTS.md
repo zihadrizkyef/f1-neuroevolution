@@ -149,9 +149,17 @@ render, dan evolusi selalu sinkron.
   .75–2×, lihat `fitnessOf`/`crossCp`) supaya lap cepat dibayar lebih. Jangan kembali
   ke bonus berbasis rekor: hanya mobil tercepat sepanjang masa yang dapat poin, sinyal
   untuk mobil lain jadi nol.
-- Skor HUD `scoreOf(car) = dist + bonus - pen` (`pen` = penalti keluar aspal) dipakai
-  kartu dan penanda pemimpin. Seleksi memakai `fitnessOf(car) =
-  dist + LINE_W*line + LAP_FIT_BONUS*laps*lapFactor + PACE_W*pace - crash`:
+- **P1 = jarak terjauh** (`isLeader` di `js/sim.js`). Tiap checkpoint yang dilewati saat
+  memimpin memberi `P1_REWARD = 12` poin (`car.posPts`, ikut `scoreOf`), jadi mobil
+  didorong menyalip pemimpin. Seleksi hanya memakai `POS_W = .1 × posPts`; **jangan
+  naikkan `POS_W`** tanpa mengukur 20 seed: bobot penuh mengunci `slotBest`/`champFit`
+  pada generasi yang kebetulan banyak memimpin checkpoint (20 seed × 300 gen: generasi
+  berlap 191 → 153; POS_W .1 pada 400 gen setara baseline). P1 memakai `dist`, bukan
+  skor, supaya penalti mobil lain tidak menciptakan poin gratis.
+- Skor HUD `scoreOf(car) = dist + bonus - pen` (`pen` = penalti keluar aspal; `bonus`
+  termasuk checkpoint, lap, dan P1) dipakai kartu dan penanda pemimpin. Seleksi memakai
+  `fitnessOf(car) =
+  dist + LINE_W*line + LAP_FIT_BONUS*laps*lapFactor + POS_W*posPts + PACE_W*pace - crash`:
   - `line` = jarak yang ditempuh dekat garis tengah (diakumulasi `stepCar`).
   - `LAP_FIT_BONUS = 480` ≈ 1,5 lap jarak; ini yang membuat menyelesaikan lap jauh
     lebih berharga daripada nyaris menyelesaikannya. **Jangan kecilkan** tanpa mengukur.
@@ -290,7 +298,7 @@ hasil neuroevolusi di sini masih bimodal (ada lap utuh atau mentok ±0,4 lap), d
 seed tidak cukup untuk menyimpulkan. Override eksperimen tersedia lewat env:
 `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `SIGMAS_ADAPT`, `MIGRATE`, `XOVER`,
 `IMMIGRANT`, `LINE_W`, `PACE_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`, `LAP_SPEED_CAP`,
-`CRASH_PEN`, `START_V`, `MAX_STEPS`, `POP`.
+`CRASH_PEN`, `P1_REWARD`, `POS_W`, `START_V`, `MAX_STEPS`, `POP`.
 - Kecepatan lap praktis dibatasi fisika (grip 5 g, radius tikungan trek): plateau
   sekitar 100–125 km/j. Jadi pengukuran 2026-12-08 dengan reward berskala kecepatan
   menunjukkan perbaikan kecil (rata-rata lap tercepat 25 gen terakhir ~104 → ~106 km/j

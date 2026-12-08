@@ -7,7 +7,7 @@
 
 const {
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
-  CRASH_PEN, LINE_W, PACE_W,
+  CRASH_PEN, LINE_W, PACE_W, P1_REWARD, POS_W,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES, KMH, START_V,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT
 } = RA.CFG;
@@ -82,6 +82,7 @@ function makeCars(brains) {
       line: 0,            // jarak yang ditempuh dekat garis tengah (reward seleksi)
       off: 0,             // offset mobil dari garis tengah (diisi sense)
       pen: 0,             // penalti yang sudah dikenakan (keluar aspal)
+      posPts: 0,          // poin memimpin (P1) saat checkpoint pada generasi berjalan
       bonus: 0, score: 0
     });
   }
@@ -121,6 +122,15 @@ function lapKmhOf(car) {
   return lapKmh(car.bestLap);
 }
 
+// P1 = jarak tempuh terjauh saat ini (termasuk mobil yang sudah keluar, supaya
+// pemimpin tidak "hilang" dan target tetap bisa dikejar).
+function isLeader(car) {
+  for (const o of state.cars) {
+    if (o !== car && o.dist > car.dist + 1e-9) return false;
+  }
+  return true;
+}
+
 function fitnessOf(car) {
   // pace = kecepatan rata-rata sepanjang umur mobil (px/langkah → km/j).
   // Positif saja: mobil pelan tidak dihukum, tetapi yang cepat dapat lebih.
@@ -133,6 +143,7 @@ function fitnessOf(car) {
   const lapFactor = car.laps > 0 ? lapSpeedFactor(car.bestLap) : 0;
   return car.dist + LINE_W * car.line
        + LAP_FIT_BONUS * car.laps * lapFactor
+       + POS_W * car.posPts
        + PACE_W * pace - crash;
 }
 
@@ -175,6 +186,12 @@ function crossCp(car) {
   } else {
     car.bonus += CP_REWARD;                    // hadiah tetap tiap checkpoint
     if (secT < S.bestSector[k]) { S.bestSector[k] = secT; S.cpFlash[k] = 45; }
+  }
+  // Bonus posisi: mobil yang memimpin (P1) saat melewati checkpoint dibayar.
+  // Per kejadian, bukan per langkah, jadi tidak bisa dipanen dengan osilasi.
+  if (isLeader(car)) {
+    car.posPts += P1_REWARD;
+    car.bonus += P1_REWARD;
   }
   car.score = scoreOf(car);
 }
@@ -243,7 +260,7 @@ function evolve() {
   // snapshot untuk debug/headless (mobil lama akan diganti resetRace)
   S.lastGen = S.cars.map(c => ({
     dist: c.dist, laps: c.laps, fit: fitnessOf(c), pen: c.pen, steps: c.stepsAlive,
-    lapT: c.bestLap, lapKmh: lapKmhOf(c)
+    lapT: c.bestLap, lapKmh: lapKmhOf(c), posPts: c.posPts
   }));
 
   // tiap garis mencatat otaknya sendiri; juara mencatat yang terbaik semesta
