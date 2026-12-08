@@ -286,6 +286,10 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
   peluang `MIGRATE = .35`, atau hasil `crossover()` dua elit dengan `XOVER = .35`.
   Fase ini sengaja mempertahankan 4 garis independen: menguncupkan populasi ke satu
   juara sejak awal membuat pencarian lap pertama jauh lebih lambat.
+  **Restart penemuan**: bila belum ada lap dan `noImprove >= RESTART_GENS = 80`,
+  `RESTART_N = 2` garis dengan `slotBest` terendah dibuang (otak acak, `slotBest`
+  di-reset). Ini membebaskan seed yang terkunci di hairpin (40 seed × 400 gen:
+  seed yang bisa lap 32 → 35). Hanya berlaku di fase penemuan, tidak menyentuh juara.
 - **Fase juara** (`state.champStarted`, di-set saat `car.laps > 0`):
   - `champBrain` = otak dengan fitness terbaik lintas generasi. Ia dijalankan **tanpa
     mutasi di `champSlot`**, yaitu slot start asal tempat ia mencetak rekor. Jangan
@@ -395,7 +399,7 @@ minimal 5–8 seed (untuk perubahan reward, lebih baik 20 seed × 400 generasi: 
 neuroevolusi di sini bimodal dan seed lottery bisa membalik kesimpulan). Override
 eksperimen tersedia lewat env:
 `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `SIGMAS_ADAPT`, `MIGRATE`, `XOVER`,
-`IMMIGRANT`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
+`IMMIGRANT`, `RESTART_GENS`, `RESTART_N`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
 `LAP_SPEED_CAP`, `SEC_REWARD`, `SEC_W`, `SEC_BASE_KMH`, `SEC_REF_KMH`, `SEC_CAP`,
 `SEC_GATE`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `SENSE_LEN`, `CAR_HIT_PEN`,
 `CAR_HIT_R`, `HIT_CD`, `HIT_GRACE`, `HIT_GATE`, `SLOW_KMH`, `SLOW_STEPS`,
@@ -446,7 +450,12 @@ poin sektor) — berguna untuk melihat apakah mobil terjebak di lap lambat.
 - **Jangan memberi mobil sensor lawan.** Percobaan menambah input jarak/arah mobil
   terdekat (NIN 10→12, baik jangkauan 220 px maupun 60/30 px) menurunkan kualitas
   evolusi: generasi berlap 224 → 114–155, kecepatan lap 85,6 → 71,7–82,9 km/j, tampilan
-  1,56 → 1,05–1,13 lap. Input itu ramai justru saat mobil berkerumun (grid start), jadi
+  1,56 → 1,05–1,13 lap. Varian 2026-12-08 (NIN 11, satu input "mobil tepat di depan"
+  80/150 px, nol sebelum fase juara) memang memangkas penalti tabrakan 197 → 45–58,
+  tetapi generasi dengan 4 mobil lap 127 → 25–33 dan lap per mobil 0,81 → 0,40–0,45.
+  Tabrakan hampir semua terjadi di tengah balapan (bukan di grid start), jadi
+  merenggangkan grid start juga tidak membantu: jarak 8/12 titik memangkas tabrakan
+  setengahnya tetapi generasi berlap 237 → 184/155 (mobil belakang start di tikungan). Input itu ramai justru saat mobil berkerumun (grid start), jadi
   otak belajar bereaksi pada lawan alih-alih pada trek. Kalau tetap ingin dicoba, ukur
   20 seed lebih dulu.
 - **Penalti zigzag harus memakai setir yang dihaluskan.** |Δsetir| mentah didominasi

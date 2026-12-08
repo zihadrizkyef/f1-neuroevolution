@@ -222,6 +222,15 @@ const MUT_RATE = .38;                      // peluang tiap bobot ikut termutasi
 const XOVER = .35;                         // peluang anak penjelajah = kawin silang dua elit
 const MIGRATE = .35;                       // peluang anak mulai dari otak juara
 const IMMIGRANT = .05;                     // peluang slot penjelajah diisi otak acak
+// Restart fase penemuan: kalau belum ada lap dan fitness juara tidak naik
+// selama RESTART_GENS generasi, RESTART_N garis terlemah dibuang dan diganti
+// otak acak (garis terbaik tetap hidup). Tanpa ini sebagian seed terkunci
+// selamanya di hairpin (~0,25 atau ~0,4 lap). Diukur 2026-12-08, 40 seed ×
+// 400 gen: seed yang bisa lap 32 → 35, generasi berlap 197 → 199, kecepatan lap
+// 25 gen terakhir (rata-rata semua seed) 79,6 → 85,8 km/j. 60 dan 100 generasi
+// tidak konsisten antar-set seed; RESTART_N 3 tidak lebih baik.
+const RESTART_GENS = 80;
+const RESTART_N = 2;
 
 // v6: bonus kecepatan sektor ditambahkan, jadi skala fitness berubah (semua
 // fitness baru lebih tinggi). Save v5 tidak dimuat agar slotBest/champFit lama
@@ -243,6 +252,7 @@ RA.CFG = {
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
   POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, COLORS, NAMES,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT,
+  RESTART_GENS, RESTART_N,
   SAVE_KEY
 };
 RA.util = { clamp, gauss };

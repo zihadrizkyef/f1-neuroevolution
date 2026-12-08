@@ -12,7 +12,8 @@ const {
   CAR_HIT_R, CAR_HIT_PEN, HIT_CD, HIT_GRACE, HIT_GATE,
   SLOW_KMH, SLOW_STEPS, SLOW_PEN, SLOW_GATE,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES, KMH, START_V,
-  SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT
+  SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT,
+  RESTART_GENS, RESTART_N
 } = RA.CFG;
 const { clamp } = RA.util;
 const { cl, N, LEN, PT_PX, CP, nearestIdx } = RA.Track;
@@ -433,6 +434,21 @@ function evolve() {
   const champMode = S.champStarted && S.champBrain;
   const brains = [];
 
+  // Penemuan macet: buang garis terlemah dan mulai ulang dari otak acak.
+  // Garis terbaik tetap hidup, jadi kemajuan yang sudah ada tidak hilang.
+  const restart = new Set();
+  if (!champMode && RESTART_N > 0 && S.noImprove >= RESTART_GENS) {
+    const order = Array.from({ length: POP }, (_, i) => i)
+      .sort((a, b) => S.slotBest[a] - S.slotBest[b]);
+    for (const i of order.slice(0, Math.min(RESTART_N, POP - 1))) {
+      restart.add(i);
+      S.bestBrains[i] = null;
+      S.slotBest[i] = -Infinity;
+      S.slotStall[i] = 0;
+    }
+    S.noImprove = 0;
+  }
+
   for (let i = 0; i < POP; i++) {
     if (champMode && i === S.champSlot) {
       // juara selalu tampil tanpa mutasi DI SLOT YANG SAMA dengan saat ia
@@ -467,6 +483,8 @@ function evolve() {
       }
       continue;
     }
+
+    if (restart.has(i)) { brains.push(RA.Brain.random()); continue; }
 
     // fase penemuan: mulai dari otak terbaik garis ini, sesekali menumpang juara
     // atau kawin silang dengan garis lain. Makin lama mandek, mutasi makin besar.

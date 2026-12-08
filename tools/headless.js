@@ -111,6 +111,8 @@ if (process.env.MAX_STEPS) global.RA.CFG.MAX_STEPS = Number(process.env.MAX_STEP
 if (process.env.START_V) global.RA.CFG.START_V = Number(process.env.START_V);
 if (process.env.SENSE_LEN) global.RA.CFG.SENSE_LEN = Number(process.env.SENSE_LEN);
 if (process.env.XOVER) global.RA.CFG.XOVER = Number(process.env.XOVER);
+if (process.env.RESTART_GENS) global.RA.CFG.RESTART_GENS = Number(process.env.RESTART_GENS);
+if (process.env.RESTART_N) global.RA.CFG.RESTART_N = Number(process.env.RESTART_N);
 if (process.env.MIGRATE) global.RA.CFG.MIGRATE = Number(process.env.MIGRATE);
 if (process.env.MU_G) global.RA.CFG.PH.mu = global.RA.CFG.A2(Number(process.env.MU_G) * 9.81);
 if (process.env.POP) {
