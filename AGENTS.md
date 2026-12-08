@@ -254,6 +254,13 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
   frame** (`speed` di `js/main.js`), bukan `dt`. Pilihan kecepatan di `index.html` adalah
   `1×/4×/10×/25×/50×/100×`; 100× berarti 100 `simStep` per frame. Jangan mengubah `DT`
   per frame.
+- **Tetap jalan di background.** Chrome menghentikan `requestAnimationFrame` di tab
+  tersembunyi, jadi `main.js` membuat Web Worker kecil dari Blob (jalan juga via
+  `file://`) yang hanya mengirim detak ~60×/detik. Saat `document.hidden`, `bgBeat()`
+  menjalankan `tick()` (simulasi tanpa gambar) sebanyak frame menurut waktu nyata, jadi
+  laju latihan sama dengan saat tab terlihat. `loop()` (rAF) melewati simulasi saat
+  tersembunyi agar tidak dobel. Simulasi jangan dipindah ke dalam worker: modul `RA.*`
+  adalah classic script di main thread.
 - `Car.step` hanya mengurus fisika + sensor + bekas ban + `alive`. Progres lintasan dan
   checkpoint ditangani `Sim.stepCar` setelah mobil masih hidup — jangan pindahkan cek
   `alive` ke luar urutan ini.
