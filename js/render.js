@@ -11,6 +11,7 @@ const { cl, N, CP, trackPath } = RA.Track;
 let ctx = null;             // kanvas utama
 let sctx = null;            // kanvas sparkline
 let mctx = null;            // lapisan bekas ban
+let marksAt = -1;           // state.stepCount saat bekas ban mulai (0 = generasi baru)
 let grassPattern = null;
 
 // siapkan kanvas turunan (rumput & bekas ban) — dipanggil sekali dari main.js
@@ -44,6 +45,13 @@ function skid(x0, y0, x1, y1) {
 
 function clearMarks() {
   if (mctx) mctx.clearRect(0, 0, W, H);
+}
+
+// lapisan bekas ban hanya menampung satu generasi: begitu stepCount turun
+// (resetRace/evolve), goresan generasi lalu dibuang
+function syncMarks() {
+  if (RA.Sim.state.stepCount < marksAt) clearMarks();
+  marksAt = RA.Sim.state.stepCount;
 }
 
 const rr = (x, y, w, h, r) => {
@@ -322,6 +330,6 @@ function spark(hist) {
   sctx.fill();
 }
 
-RA.Render = { init, render, skid, clearMarks, spark };
+RA.Render = { init, render, skid, clearMarks, syncMarks, spark };
 
 })(window.RA = window.RA || {});

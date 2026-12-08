@@ -393,6 +393,10 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
   "elit slot 0". Kartu dengan class `.lead` menandai mobil yang sama.
 - Canvas turunan (pola rumput, lapisan bekas ban) dibuat di `Render.init()`, bukan saat
   parse. `Render.init` wajib dipanggil sebelum `loop()`.
+- Lapisan bekas ban hanya berisi generasi berjalan: `Render.syncMarks()` dipanggil tiap
+  frame sebelum `render()`, dan menghapus lapisan bila `Sim.state.stepCount` turun
+  (`resetRace`/`evolve` memulai generasi dari 0). Tombol Reset memanggil `clearMarks()`
+  lalu `syncMarks()` supaya lapisan tidak terhapus dua kali.
 - `Render.render(showSensors)` menerima flag sensor; status pause/kecepatan/sensor hanya
   hidup di `js/main.js`.
 

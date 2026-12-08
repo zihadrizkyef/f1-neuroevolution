@@ -130,6 +130,7 @@ function tick() {
 function loop() {
   if (!document.hidden) {
     tick();
+    RA.Render.syncMarks();                    // generasi baru → bekas ban lama dibersihkan
     RA.Render.render(showSensors);
     if (++hudTick % 6 === 0) updateHud();
   }
@@ -192,6 +193,7 @@ document.getElementById('bReset').onclick = () => {
   RA.Storage.clear();
   RA.Render.clearMarks();
   RA.Sim.resetRace(Array.from({ length: POP }, RA.Brain.random));
+  RA.Render.syncMarks();                      // clearMarks() di atas sudah mengosongkan
   updateHud();
   RA.Storage.updateNote();
 };
