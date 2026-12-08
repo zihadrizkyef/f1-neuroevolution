@@ -391,6 +391,14 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
   `Sim.crossCp`; `state.carBestLap/carLastLap` diisi di kurung yang sama.
 - Penanda kuning di mobil (`drawCar(..., leader)`) = skor live tertinggi, bukan lagi
   "elit slot 0". Kartu dengan class `.lead` menandai mobil yang sama.
+- **Indikator mobil di depan** (`drawLeadLinks`/`drawLeadLabels` di `js/render.js`)
+  menggambar garis putus-putus dari tiap mobil ke mobil terdekat di depannya dalam
+  kerucut `LEAD_RANGE`/`LEAD_SIDE`, plus label km/j mobil itu. Biru = mobil depan lebih
+  cepat, kuning = lebih lambat (perlu mengerem). Sumbernya `car.leadRef` yang **selalu**
+  diisi `Sim.senseLead()` tiap langkah (biayanya 3 perbandingan per mobil, bukan
+  raycast), jadi indikator hidup walau `SENSE_EXTRA = 'none'`. Garis digambar sebelum
+  mobil dan label sesudah mobil supaya tidak tertimpa bodi. Ikut toggle sensor; ini
+  **visual saja**, bukan input otak.
 - Canvas turunan (pola rumput, lapisan bekas ban) dibuat di `Render.init()`, bukan saat
   parse. `Render.init` wajib dipanggil sebelum `loop()`.
 - Lapisan bekas ban hanya berisi generasi berjalan: `Render.syncMarks()` dipanggil tiap
@@ -409,7 +417,8 @@ Tidak ada test otomatis. Setelah perubahan:
 2. Cek mobil bergerak maju (start sudah ±42 km/j), sensor tampil, HUD (generasi, lap
    rekor, lap sekarang, lap terakhir, sektor, hidup, km/j, reward) terisi. Pastikan
    mobil tidak bisa mundur walau direm dan reward menampilkan pengurangan saat mobil
-   keluar aspal.
+   keluar aspal. Saat dua mobil berdekatan, garis putus-putus + label km/j indikator
+   mobil depan harus muncul (dan hilang saat toggle sensor dimatikan).
 3. Tekan `25×` (dan `100×`) lalu `Pause`, `Reset`, dan toggle sensor. Pastikan cincin
    merah/kuning sempat muncul saat tabrakan/terlalu lambat (fase juara).
 4. Biarkan sampai generasi ≥ 5, lalu reload halaman untuk memastikan `localStorage`

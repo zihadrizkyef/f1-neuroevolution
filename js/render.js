@@ -4,7 +4,7 @@
 (function (RA) {
 "use strict";
 
-const { W, H, TRACK_W, N_CP, CAR_SCALE, SENSE_ANG, SENSE_LEN } = RA.CFG;
+const { W, H, TRACK_W, N_CP, CAR_SCALE, SENSE_ANG, SENSE_LEN, KMH } = RA.CFG;
 const { clamp } = RA.util;
 const { cl, N, CP, trackPath } = RA.Track;
 
@@ -152,6 +152,59 @@ function drawArrows(c) {
   arrow(0, 0, st >= 0 ? Math.PI / 2 : -Math.PI / 2, 6 + Math.abs(st) * 16, Math.abs(st));
   // rem tidak punya panah karena mobil tidak bisa mundur; braking ditandai lampu rem
 
+  ctx.restore();
+}
+
+// Indikator "mobil di depan": garis putus-putus dari mobil kita ke mobil
+// terdekat yang ada di depan (kerucut LEAD_RANGE/LEAD_SIDE yang sama dengan
+// sensor) plus kecepatannya dalam km/j. Warnanya mengikuti selisih kecepatan:
+// kuning = mobil depan lebih lambat (perlu mengerem), biru = lebih cepat.
+// Hanya tampil saat sensor dinyalakan; ini indikator visual, bukan input otak.
+// Garis digambar SEBELUM mobil (supaya tidak menutupi bodi); label km/j
+// digambar SESUDAH mobil (supaya tidak tertimpa saat mobil berdekatan).
+const LEAD_FONT = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+
+function drawLeadLinks(show) {
+  if (!show) return;
+  const cars = RA.Sim.state.cars;
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 5]);
+  for (const c of cars) {
+    const o = c.leadRef;
+    // label tetap ditampilkan walau mobil depan sudah keluar aspal: itu justru
+    // informasi berguna (mobil di depan melambat/berhenti)
+    if (!c.alive || !o) continue;
+    const rel = (o.spd - c.spd) * KMH;
+    const col = rel < 0 ? 'rgba(250,204,21,' : 'rgba(56,189,248,';
+    ctx.strokeStyle = col + (o.alive ? '.55)' : '.35)');
+    const cs = Math.cos(c.psi), sn = Math.sin(c.psi);
+    ctx.beginPath();
+    ctx.moveTo(c.x + cs * 8, c.y + sn * 8);
+    ctx.lineTo(o.x, o.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawLeadLabels(show) {
+  if (!show) return;
+  ctx.save();
+  ctx.font = LEAD_FONT;
+  ctx.textAlign = 'center';
+  for (const c of RA.Sim.state.cars) {
+    const o = c.leadRef;
+    if (!c.alive || !o) continue;
+    const rel = (o.spd - c.spd) * KMH;
+    const col = rel < 0 ? 'rgba(250,204,21,' : 'rgba(56,189,248,';
+    const mx = (c.x + o.x) / 2, my = (c.y + o.y) / 2;
+    const label = (o.spd * KMH).toFixed(0) + ' km/j';
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(9,14,20,.75)';
+    ctx.fillRect(mx - tw / 2 - 3, my - 14, tw + 6, 12);
+    ctx.fillStyle = col + '.95)';
+    ctx.fillText(label, mx, my - 4.5);
+  }
   ctx.restore();
 }
 
@@ -307,7 +360,9 @@ function render(showSensors) {
   // penanda kuning = mobil yang sedang memimpin (skor tertinggi)
   let leader = null;
   for (const c of S.cars) if (c.alive && (!leader || c.score > leader.score)) leader = c;
+  drawLeadLinks(showSensors);
   for (const c of S.cars) drawCar(c, showSensors, c === leader);
+  drawLeadLabels(showSensors);
 }
 
 // sparkline jarak maksimum per generasi
