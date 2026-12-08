@@ -115,7 +115,8 @@ function updateHud() {
   RA.Render.spark(S.hist);
 }
 
-function loop() {
+// satu "frame" simulasi: langkah fisika + hitung mundur efek kilat (tanpa gambar)
+function tick() {
   if (!paused) for (let s = 0; s < speed; s++) RA.Sim.simStep();
   for (let k = 0; k < N_CP; k++) if (S.cpFlash[k] > 0) S.cpFlash[k] -= 1;
   for (let i = 0; i < POP; i++) if (S.carLapFlash[i] > 0) S.carLapFlash[i] -= 1;
@@ -124,10 +125,46 @@ function loop() {
     if (c.slowFlash > 0) c.slowFlash--;
   }
   if (S.lapFlash > 0) S.lapFlash -= 1;
-  RA.Render.render(showSensors);
-  if (++hudTick % 6 === 0) updateHud();
+}
+
+function loop() {
+  if (!document.hidden) {
+    tick();
+    RA.Render.render(showSensors);
+    if (++hudTick % 6 === 0) updateHud();
+  }
   requestAnimationFrame(loop);
 }
+
+// ── jalan terus saat tab di background ──
+// Chrome menghentikan requestAnimationFrame di tab tersembunyi dan menahan
+// setTimeout di main thread (1×/detik, lalu 1×/menit). Timer di dalam Web Worker
+// tidak ditahan, jadi worker kecil (dibuat dari Blob agar tetap jalan via file://)
+// hanya mengirim "detak" ~60×/detik; simulasinya tetap di halaman ini. Saat tab
+// tersembunyi tiap detak = satu frame (tanpa gambar), jadi laju latihan sama.
+const BG_MS = 1000 / 60;
+let bgLast = 0, bgAcc = 0;
+function bgBeat() {
+  if (!document.hidden) return;
+  const now = performance.now();
+  // jumlah frame mengikuti waktu nyata (bukan jumlah detak), jadi laju sama dengan
+  // saat tab terlihat; tunggakan dibatasi 1 detik agar tab tidak hang
+  bgAcc = Math.min(1000, bgAcc + now - bgLast);
+  bgLast = now;
+  const stop = now + 40;
+  while (bgAcc >= BG_MS && performance.now() < stop) { tick(); bgAcc -= BG_MS }
+}
+(function startBackgroundTicker() {
+  try {
+    const src = 'setInterval(function(){postMessage(0)},' + BG_MS + ')';
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    w.onmessage = bgBeat;
+  } catch (e) {
+    // cadangan: timer biasa (ditahan Chrome, tetapi bgBeat mengejar frame tertinggal)
+    setInterval(bgBeat, BG_MS);
+  }
+  document.addEventListener('visibilitychange', () => { bgLast = performance.now(); bgAcc = 0 });
+})();
 
 // ── kontrol ──
 const bPause = document.getElementById('bPause');
@@ -167,6 +204,7 @@ document.getElementById('bReset').onclick = () => {
 for (const ev of ['pagehide', 'beforeunload']) window.addEventListener(ev, () => RA.Storage.save());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) RA.Storage.save();
+  else updateHud();                          // HUD langsung segar saat kembali
 });
 
 // ── mulai ──
