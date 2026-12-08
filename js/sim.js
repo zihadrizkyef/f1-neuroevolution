@@ -9,6 +9,7 @@ const {
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
   SEC_REWARD, SEC_W, SEC_BASE_KMH, SEC_REF_KMH, SEC_CAP, SEC_GATE,
   CRASH_PEN, PACE_W, ZIG_W, P1_REWARD, POS_W,
+  EXIT_REWARD, EXIT_W, EXIT_BASE_KMH, EXIT_REF_KMH, EXIT_CAP, EXIT_GATE,
   CAR_HIT_R, CAR_HIT_PEN, HIT_CD, HIT_GRACE, HIT_GATE,
   SLOW_KMH, SLOW_STEPS, SLOW_PEN, SLOW_GATE,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES, KMH, START_V,
@@ -16,7 +17,7 @@ const {
   RESTART_GENS, RESTART_N
 } = RA.CFG;
 const { clamp } = RA.util;
-const { cl, N, LEN, PT_PX, CP, nearestIdx } = RA.Track;
+const { cl, N, LEN, PT_PX, CP, EXITS, nearestIdx } = RA.Track;
 
 // Panjang tiap sektor (px) dari checkpoint sebelumnya ke checkpoint ini, searah
 // balap. Dipakai untuk mengubah waktu sektor menjadi km/j, karena sektor punya
@@ -114,6 +115,10 @@ function makeCars(brains) {
       slowFlash: 0,       // kilau HUD sesaat setelah hukuman lambat
       posPts: 0,          // poin memimpin (P1) saat checkpoint pada generasi berjalan
       secPts: 0,          // poin bonus kecepatan sektor pada generasi berjalan
+      exitPtr: 0,         // titik keluar tikungan berikutnya (index di EXITS[])
+      exitPts: 0,         // poin kecepatan keluar tikungan pada generasi berjalan
+      exitN: 0,           // jumlah keluar tikungan yang tercatat (statistik)
+      exitSum: 0,         // jumlah km/j saat keluar tikungan (statistik)
       bonus: 0, score: 0
     });
   }
@@ -129,7 +134,7 @@ function resetRace(brains) {
 }
 
 // ── reward & punishment ──
-// Skor HUD = kemajuan + poin checkpoint/lap/kecepatan sektor/posisi − penalti
+// Skor HUD = kemajuan + poin checkpoint/lap/kecepatan sektor/keluar tikungan/posisi − penalti
 // keluar aspal − penalti zigzag. Fitness seleksi menambahkan bonus lap besar,
 // poin kecepatan sektor, dan pace supaya mobil yang menyelesaikan lap selalu
 // menang atas yang nyaris, dan mobil yang cepat menang atas yang lambat, tanpa
@@ -193,9 +198,27 @@ function fitnessOf(car) {
   return car.dist
        + LAP_FIT_BONUS * car.laps * lapFactor
        + SEC_W * car.secPts
+       + EXIT_W * car.exitPts
        + POS_W * car.posPts
        + PACE_W * pace - crash - car.hitPts - car.slowPts
        - ZIG_W * car.zig;
+}
+
+// Mobil melewati titik keluar tikungan ke depan: catat kecepatan (statistik
+// selalu, hadiah hanya bila EXIT_GATE terbuka). Sekali per tikungan per lap
+// karena exitPtr hanya maju lewat crossing ke depan, seperti cpPtr.
+function crossExit(car) {
+  const kmh = car.spd * KMH;
+  car.exitN++;
+  car.exitSum += kmh;
+  const on = EXIT_GATE === 'always' ? true
+           : EXIT_GATE === 'champ' ? state.champStarted
+           : car.laps > 0;
+  if (on) {
+    const pts = EXIT_REWARD * clamp((kmh - EXIT_BASE_KMH) / EXIT_REF_KMH, 0, EXIT_CAP);
+    car.exitPts += pts;
+    car.bonus += Math.round(pts);
+  }
 }
 
 function crossCp(car) {
@@ -306,6 +329,10 @@ function stepCar(car) {
         crossCp(car);
         car.cpPtr = (car.cpPtr + 1) % N_CP;
       }
+      if (EXITS.length && (oldIdx + s) % N === EXITS[car.exitPtr]) {
+        crossExit(car);
+        car.exitPtr = (car.exitPtr + 1) % EXITS.length;
+      }
     }
   }
   car.score = scoreOf(car);
@@ -386,6 +413,7 @@ function evolve() {
   S.lastGen = S.cars.map(c => ({
     dist: c.dist, laps: c.laps, fit: fitnessOf(c), pen: c.pen, steps: c.stepsAlive,
     lapT: c.bestLap, lapKmh: lapKmhOf(c), posPts: c.posPts, secPts: c.secPts,
+    exitPts: c.exitPts, exitN: c.exitN, exitSum: c.exitSum,
     hits: c.hitPts, slow: c.slowPts, zig: c.zig
   }));
 

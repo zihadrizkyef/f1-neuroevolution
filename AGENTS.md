@@ -28,7 +28,7 @@ tombol **Reset** menghapusnya.
 | `index.html` | Markup HUD/kontrol/teks penjelasan + urutan `<script>`. Tidak ada logika. |
 | `css/style.css` | Seluruh style halaman. |
 | `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, topologi otak, fisika, populasi, penalti tabrakan/lambat, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
-| `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `LEN`/`PT_PX`, `CP`, `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
+| `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `LEN`/`PT_PX`, `CP`, `CORNERS`/`EXITS` (tikungan terdeteksi + titik keluar), `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
 | `js/brain.js` | MLP 10→12→2: `random`, `forward`, `mutate`, `crossover`. |
 | `js/car.js` | Sensor mobil (sinar 220 px), fisika (bicycle model + friction circle), bekas ban, deteksi keluar aspal. |
 | `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, reward/fitness, rekor lap **per mobil**, `stepCar`, `simStep`, tabrakan mobil (`collideCars`), penalti lambat, `evolve` (juara + elit slot), reset rekor. |
@@ -143,8 +143,9 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
   kembali ke dua output gas & rem terpisah — waktu keduanya sekitar nol hasilnya saling
   meniadakan dan hampir semua otak acak hanya diam di tempat.
 - Kalau topologi diubah **atau skala fitness berubah**: bump nilai `SAVE_KEY` (sekarang
-  `racing-ai-brain-v7`; v4 = penalti zigzag, v5 = reward garis tengah dihapus,
-  v6 = bonus kecepatan sektor, v7 = sensor lebih panjang + penalti tabrakan/lambat) supaya
+  `racing-ai-brain-v8`; v4 = penalti zigzag, v5 = reward garis tengah dihapus,
+  v6 = bonus kecepatan sektor, v7 = sensor lebih panjang + penalti tabrakan/lambat,
+  v8 = reward kecepatan keluar tikungan) supaya
   save lama tidak dimuat. `load()` juga
   menolak otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
   Bump karena skala fitness penting: `slotBest`/`champFit`/`slotEliteFit` tersimpan dalam
@@ -171,6 +172,27 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
   seed yang bisa lap 18/20 → 17/20, generasi berlap 241 → 190). Jangan set `'always'`.
   Jangan pula mengandalkan gate `'lap'` (hanya mobil yang sudah lap): sinyalnya nyaris
   tidak aktif karena mobil biasanya baru menyelesaikan 1 lap per generasi.
+- **Reward kecepatan keluar tikungan** (`CORNER_*`/`EXIT_*` di `js/config.js`,
+  `CORNERS`/`EXITS` di `js/track.js`, `crossExit` di `js/sim.js`). Tikungan dideteksi
+  sekali dari `cl`: |perubahan arah| antara segmen `i-3` dan `i` > `CORNER_ANG = .12` rad,
+  daerah berjarak <= 3 titik digabung, puncak < `.15` rad dibuang -> **10 tikungan**
+  (titik keluar 76,128,149,160,200,215,244,257,280,303 = `end + EXIT_AFTER(2)`).
+  Tiap kali mobil melewati titik keluar ke depan (`car.exitPtr`, sekali per tikungan
+  per lap, pola cpPtr) ia dibayar `EXIT_REWARD(40) * clamp((km/j - 80)/20, 0, 2)`;
+  `EXIT_W = 10` masuk fitness (`EXIT_W * exitPts`), sedangkan HUD memuatnya lewat `bonus`.
+  `EXIT_GATE = 'champ'` wajib seperti `SEC_GATE`. Statistik km/j keluar (`exitN`/`exitSum`)
+  selalu dicatat walau reward mati. `EXIT_W = 0` = perilaku lama persis (diverifikasi
+  seed 1 identik). Diukur 2026-12-08, 20 seed × 400 gen, dua set terpisah, vs baseline:
+  kecepatan keluar tikungan 95,1 -> 99,7 km/j (seed 1-20) dan 83,9 -> 87,5 (21-40),
+  selisih berpasangan +4,4 ± 0,8 km/j (32/37 seed naik); lap tercepat 25 gen terakhir
+  92,7 -> 94,6 dan 78,8 -> 80,3 (+1,9 ± 1,1 km/j); seed yang bisa lap 18/20 dan 17/20
+  (tetap), generasi berlap 237,2 -> 236,8 dan 161,3 -> 164,0, lap/mobil setara.
+  Parameter lemah tidak bergerak: W .3-1 dengan 15 poin/ambang 60 km/j hanya +0,7 km/j
+  keluar; bayaran harus punya ambang tinggi (80) dan bobot besar karena selisih antar-mobil
+  kecil. Penskalaan: W 3/8/20/50 (ambang 80, 40 poin) keluar 97,4/99,6/100,9/101,1 km/j,
+  jenuh di atas W 20 dan 4-mobil-lap mulai turun di W 50 (126 -> 124). `'always'`
+  (W 1) hanya satu titik data: lap/mobil 0,81 -> 0,75, jangan dipakai. Efeknya moderat
+  karena kecepatan lap dibatasi plateau fisika.
 - **P1 = jarak terjauh** (`isLeader` di `js/sim.js`). Tiap checkpoint yang dilewati saat
   memimpin memberi `P1_REWARD = 12` poin (`car.posPts`, ikut `scoreOf`), jadi mobil
   didorong menyalip pemimpin. Seleksi hanya memakai `POS_W = .1 × posPts`; **jangan
@@ -198,11 +220,11 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
   bisa menyusuri trek (20 seed × 400 gen: generasi berlap 224 → 149 pada penalti 10 poin,
   168 pada 20 poin; kecepatan lap 85,6 → 62,4 km/j).
 - Skor HUD `scoreOf(car) = dist + bonus - pen - hitPts - slowPts - ZIG_W*zig` (`pen` =
-  penalti keluar aspal; `bonus` termasuk checkpoint, lap, kecepatan sektor, dan P1;
+  penalti keluar aspal; `bonus` termasuk checkpoint, lap, kecepatan sektor, keluar tikungan, dan P1;
   `hitPts` = penalti tabrakan, `slowPts` = penalti terlalu lambat) dipakai kartu dan
   penanda pemimpin. Seleksi memakai `fitnessOf(car) =
-  dist + LAP_FIT_BONUS*laps*lapFactor + SEC_W*secPts + POS_W*posPts + PACE_W*pace
-  - crash - hitPts - slowPts - ZIG_W*zig`:
+  dist + LAP_FIT_BONUS*laps*lapFactor + SEC_W*secPts + EXIT_W*exitPts + POS_W*posPts
+  + PACE_W*pace - crash - hitPts - slowPts - ZIG_W*zig`:
   - **Tidak ada reward "dekat garis tengah"** (v5 menghapus `LINE_W`/`car.line`). Balapan
     bukan tentang menjaga tengah jalan: mobil bebas memakai seluruh lebar aspal, dan
     jalur tercepat (apex di tepi dalam) harus ditemukan sendiri oleh evolusi. Garis tengah
@@ -223,6 +245,7 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
     Sempat dicoba `.25` dan `.40`: `.40` merusak (20 seed × 400 gen: hanya 13/20 seed
     bisa lap) dan `.25` tidak konsisten antar-set seed (menang di seed 1–20, kalah di
     seed 21–40), jadi pertahankan `.10`.
+  - `EXIT_W * exitPts` = poin kecepatan keluar tikungan (lihat bagiannya di atas).
   - `SEC_W * secPts` = poin kecepatan sektor (lihat bagian bonus kecepatan sektor).
     Akumulasi per checkpoint, jadi tidak bisa dipanen dengan berputar di tempat:
     checkpoint hanya dibayar sekali per lap dan harus dilewati ke depan.
@@ -355,7 +378,7 @@ objek itu agar HUD, render, dan evolusi selalu sinkron.
   di `main.js` bila menambah metrik.
 - Tiap kartu menampilkan `Lap Terbaik` (`state.carBestLap[i]`), `Lap Sekarang`
   (stopwatch `stepCount - car.lapStartStep`), `Lap Terakhir` (`state.carLastLap[i]`),
-  `Jarak`, `Reward` (`Sim.scoreOf(car)` = jarak + checkpoint/lap/kecepatan sektor/posisi
+  `Jarak`, `Reward` (`Sim.scoreOf(car)` = jarak + checkpoint/lap/kecepatan sektor/keluar tikungan/posisi
   − penalti keluar aspal − tabrakan − terlalu lambat − penalti zigzag), `Sektor`
   (`car.cpPtr`), dan `Km/j`. Kartu diberi class `.lead` untuk
   pemimpin skor live, `.dead` saat mobil keluar, `.hit` (merah) dan `.slow` (kuning)
@@ -400,15 +423,16 @@ Harness memuat `js/*.js` dengan stub DOM/canvas (grid occupancy dihitung ulang d
 jarak ke polyline), lalu mencetak jarak terbaik, generasi lap pertama, jumlah generasi
 yang punya lap, **jumlah generasi dengan keempat mobil lap**, `slotBest`, **waktu/km/j
 lap tercepat** (global dan rata-rata 25 generasi terakhir), rata-rata tampilan 25
-generasi terakhir, rata-rata lap per mobil, poin kecepatan sektor, dan poin penalti
-tabrakan/lambat. Bandingkan
+generasi terakhir, rata-rata lap per mobil, poin kecepatan sektor, poin + km/j rata-rata keluar tikungan (jumlah tikungan dan titik
+keluar ikut dicetak), dan poin penalti tabrakan/lambat. Bandingkan
 minimal 5–8 seed (untuk perubahan reward, lebih baik 20 seed × 400 generasi: hasil
 neuroevolusi di sini bimodal dan seed lottery bisa membalik kesimpulan). Override
 eksperimen tersedia lewat env:
 `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `SIGMAS_ADAPT`, `MIGRATE`, `XOVER`,
 `IMMIGRANT`, `RESTART_GENS`, `RESTART_N`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
 `LAP_SPEED_CAP`, `SEC_REWARD`, `SEC_W`, `SEC_BASE_KMH`, `SEC_REF_KMH`, `SEC_CAP`,
-`SEC_GATE`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `SENSE_LEN`, `CAR_HIT_PEN`,
+`SEC_GATE`, `EXIT_REWARD`, `EXIT_W`, `EXIT_BASE_KMH`, `EXIT_REF_KMH`, `EXIT_CAP`,
+`EXIT_GATE`, `CORNER_ANG`, `CORNER_PEAK`, `CORNER_K`, `CORNER_GAP`, `EXIT_AFTER`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `SENSE_LEN`, `CAR_HIT_PEN`,
 `CAR_HIT_R`, `HIT_CD`, `HIT_GRACE`, `HIT_GATE`, `SLOW_KMH`, `SLOW_STEPS`,
 `SLOW_PEN`, `SLOW_GATE`, `NIN`, `NHID`, `START_V`, `MAX_STEPS`, `POP`.
 `TRACE=<gen>` mencetak hasil tiap mobil per generasi (jarak, lap, km/j, fitness,
@@ -431,6 +455,7 @@ poin sektor) — berguna untuk melihat apakah mobil terjebak di lap lambat.
   kecepatan dini membuat mobil mengejar ngebut sebelum belajar menyusuri trek: lap
   pertama lebih lambat, lebih sedikit seed bisa lap, dan juara terjebak di lap kasar.
   Gerbangnya `SEC_GATE = 'champ'` (aktif setelah ada mobil yang benar-benar lap).
+- **Reward keluar tikungan (`EXIT_*`) jangan dibayar sejak awal dan jangan dilemahkan.** `'always'` menurunkan lap/mobil 0,81 -> 0,75; bobot kecil (W <= 1, ambang 60) tidak menggerakkan apa pun. Ganti track -> cek ulang jumlah/posisi tikungan yang dicetak headless (harapan 8-15) dan sesuaikan `CORNER_ANG`/`CORNER_PEAK`.
 - `track_data.json` tidak otomatis masuk ke halaman; penyalinan `TRACK_STR` manual.
 - Garis start selalu di `cl[0]`; kalau daftar titik tidak dirotasi, start line dan urutan
   checkpoint bisa tidak sesuai maksud.

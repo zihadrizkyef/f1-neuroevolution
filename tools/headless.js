@@ -103,6 +103,11 @@ if (process.env.SEC_BASE_KMH) global.RA.CFG.SEC_BASE_KMH = Number(process.env.SE
 if (process.env.SEC_REF_KMH) global.RA.CFG.SEC_REF_KMH = Number(process.env.SEC_REF_KMH);
 if (process.env.SEC_CAP) global.RA.CFG.SEC_CAP = Number(process.env.SEC_CAP);
 if (process.env.SEC_GATE) global.RA.CFG.SEC_GATE = process.env.SEC_GATE;
+for (const k of ['CORNER_K', 'CORNER_ANG', 'CORNER_PEAK', 'CORNER_GAP', 'EXIT_AFTER', 'EXIT_REWARD',
+                 'EXIT_W', 'EXIT_BASE_KMH', 'EXIT_REF_KMH', 'EXIT_CAP']) {
+  if (process.env[k]) global.RA.CFG[k] = Number(process.env[k]);
+}
+if (process.env.EXIT_GATE) global.RA.CFG.EXIT_GATE = process.env.EXIT_GATE;
 if (process.env.ZIG_W) global.RA.CFG.ZIG_W = Number(process.env.ZIG_W);
 if (process.env.P1_REWARD) global.RA.CFG.P1_REWARD = Number(process.env.P1_REWARD);
 if (process.env.POS_W) global.RA.CFG.POS_W = Number(process.env.POS_W);
@@ -291,6 +296,12 @@ const tailPos = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.posPts
 console.log('reward posisi 25 gen terakhir (rata-rata per mobil):', tailPos.toFixed(1), 'poin');
 const tailSec = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.secPts || 0), 0) / POP, 0) / tail.length;
 console.log('poin kecepatan sektor 25 gen terakhir (rata-rata per mobil):', tailSec.toFixed(1), 'poin');
+const tailExit = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.exitPts || 0), 0) / POP, 0) / tail.length;
+console.log('poin keluar tikungan 25 gen terakhir (rata-rata per mobil):', tailExit.toFixed(1), 'poin');
+let exN = 0, exS = 0;
+for (const g of tail) for (const s of g.slots) { exN += s.exitN || 0; exS += s.exitSum || 0; }
+console.log('kecepatan keluar tikungan 25 gen terakhir (rata-rata, semua mobil):', (exN ? exS / exN : 0).toFixed(1),
+            'km/j | tikungan:', RA.Track.CORNERS.length, '| titik keluar:', RA.Track.EXITS.join(','));
 const tailHit = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.hits || 0), 0) / POP, 0) / tail.length;
 console.log('penalti tabrakan 25 gen terakhir (rata-rata per mobil):', tailHit.toFixed(1), 'poin');
 const tailSlow = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.slow || 0), 0) / POP, 0) / tail.length;

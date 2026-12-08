@@ -147,6 +147,36 @@ const P1_REWARD = 12;                     // poin per checkpoint yang dilewati s
 // sedangkan POS_W 1 (300 generasi) menurunkan generasi berlap 191 → 153.
 const POS_W = .1;                         // bobot reward posisi pada fitness seleksi
 
+// ── kecepatan keluar tikungan ──
+// Tikungan dideteksi sekali dari garis tengah (lihat `CORNERS` di js/track.js):
+// perubahan arah > CORNER_ANG rad dalam CORNER_K titik dianggap tikungan, dan
+// titik keluarnya = EXIT_AFTER titik setelah tikungan itu selesai. Tiap kali
+// mobil melewati titik keluar ke depan (sekali per tikungan per lap, pola yang
+// sama dengan checkpoint) ia dibayar menurut km/j saat itu. Tujuannya mengajari
+// mobil mengerem sebelum tikungan lalu gas lebih awal di tikungan berikutnya.
+// EXIT_W = 0 mematikan reward ini (perilaku identik dengan sebelum fitur ada).
+// Diukur 2026-12-08 (20 seed × 400 gen, seed 1–20 dan 21–40 terpisah): kecepatan
+// keluar tikungan 95,1 → 99,7 (seed 1–20) dan 83,9 → 87,5 km/j (21–40), selisih
+// berpasangan +4,4 ± 0,8 km/j (32/37 seed naik); lap tercepat 25 gen terakhir
+// +1,9 ± 1,1 km/j; seed yang bisa lap, generasi berlap, dan lap/mobil tetap
+// setara. Pembayaran per tikungan dengan ambang 80 km/j (bukan 60) dan bobot
+// besar karena variasi antar-mobil kecil: W .3–1 dengan 15 poin/ambang 60 praktis
+// tidak bergerak (exit +0,7 km/j). Naik bertahap sampai W 20 lalu jenuh
+// (W 50: generasi 4 mobil lap 126 → 124).
+const CORNER_K = 3;                       // jendela perubahan arah (titik)
+const CORNER_ANG = .12;                   // rad: ambang kelengkungan sebuah tikungan
+const CORNER_PEAK = .15;                  // rad: tikungan dengan puncak di bawah ini diabaikan
+const CORNER_GAP = 3;                     // tikungan yang berjarak <= ini digabung
+const EXIT_AFTER = 2;                     // titik di luar tikungan tempat kecepatan diukur
+const EXIT_REWARD = 40;                   // poin HUD tiap tikungan pada kecepatan referensi
+const EXIT_W = 10;                        // bobot fitness poin keluar tikungan
+const EXIT_BASE_KMH = 80;                 // di bawah ini bonus = 0
+const EXIT_REF_KMH = 20;                  // kenaikan km/j untuk bonus penuh (1×)
+const EXIT_CAP = 2;                       // batas atas pengali
+// Sama seperti SEC_GATE: 'champ' = baru aktif setelah ada mobil yang lap.
+// 'always' (W 1) hanya satu titik data: lap/mobil 0,81 → 0,75; jangan dipakai.
+const EXIT_GATE = 'champ';
+
 // ── otak: MLP 10→12→2 ──
 // In = 5 jarak dinding + kecepatan/slip/putaran + offset & arah trek.
 // Out[0] = gas/rem bertanda (+ gas, − rem), out[1] = setir. Satu output bertanda
@@ -247,7 +277,8 @@ const RESTART_N = 2;
 // v7: sensor lebih panjang (SENSE_LEN 155 → 220) serta penalti tabrakan mobil
 // dan terlalu lambat. Arti tiap input sensor berubah, jadi bobot lama tidak
 // berlaku lagi.
-const SAVE_KEY = 'racing-ai-brain-v7';
+// v8: reward kecepatan keluar tikungan (EXIT_*) masuk fitness, skala fitness naik.
+const SAVE_KEY = 'racing-ai-brain-v8';
 
 RA.CFG = {
   W, H,
@@ -255,6 +286,8 @@ RA.CFG = {
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
   SEC_REWARD, SEC_W, SEC_BASE_KMH, SEC_REF_KMH, SEC_CAP, SEC_GATE,
   CRASH_PEN, PACE_W, ZIG_W, P1_REWARD, POS_W,
+  CORNER_K, CORNER_ANG, CORNER_PEAK, CORNER_GAP, EXIT_AFTER,
+  EXIT_REWARD, EXIT_W, EXIT_BASE_KMH, EXIT_REF_KMH, EXIT_CAP, EXIT_GATE,
   CAR_HIT_R, CAR_HIT_PEN, HIT_CD, HIT_GRACE, HIT_GATE,
   SLOW_KMH, SLOW_STEPS, SLOW_PEN, SLOW_GATE,
   NIN, NHID, NOUT, NW,
