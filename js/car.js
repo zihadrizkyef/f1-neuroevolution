@@ -25,7 +25,8 @@ function sense(car) {
   s[7] = clamp(car.r / .05, -1, 1);       // laju putar
 
   // posisi mobil terhadap garis tengah: offset tegak lurus + selisih arah.
-  // Ini semacam "proprioception" supaya otak tidak perlu menebak dari 5 sinar.
+  // Ini semacam "proprioception" supaya otak tahu di mana ia di lebar aspal;
+  // tidak ada reward yang memaksa mobil kembali ke titik tengah.
   const idx = car.idx;
   const a = cl[idx], b = cl[(idx + 1) % N];
   const tan = Math.atan2(b.y - a.y, b.x - a.x);
@@ -35,7 +36,6 @@ function sense(car) {
   while (herr > Math.PI) herr -= 2 * Math.PI;
   while (herr < -Math.PI) herr += 2 * Math.PI;
   s[9] = clamp(herr / .8, -1, 1);
-  car.off = s[8];                         // dipakai fitness: makin dekat tengah makin baik
   return s;
 }
 

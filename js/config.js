@@ -30,11 +30,16 @@ const CP_REWARD = 10;                     // poin tiap checkpoint yang dilewati
 const LAP_REWARD = 150;                   // poin tiap lap selesai (tampilan HUD)
 const LAP_FIT_BONUS = 480;                // bonus fitness tiap lap (≈1,5 lap jarak)
 // Penalti & bonus halus untuk seleksi (tidak semua ditampilkan di HUD):
-// keluar aspal dihukum tetap, jarak yang ditempuh dekat garis tengah dihargai
-// lebih tinggi, dan lap yang lebih cepat dibayar lebih besar. Semua hanya
-// berlaku saat mobil benar-benar maju, jadi mobil yang diam tidak dapat apa pun.
+// keluar aspal dihukum tetap dan lap yang lebih cepat dibayar lebih besar.
+// Semua hanya berlaku saat mobil benar-benar maju, jadi mobil yang diam tidak
+// dapat apa pun.
+//
+// Tidak ada reward "dekat garis tengah". Balapan bukan soal menjaga tengah
+// jalan: mobil bebas memakai seluruh lebar aspal dan mencari sendiri jalur
+// yang paling cepat menyelesaikan lap (apex di tepi dalam, bukan titik tengah).
+// Garis tengah hanya dipakai sebagai geometri trek (progres, checkpoint,
+// sensor offset di js/car.js), bukan sebagai target yang dibayar.
 const CRASH_PEN = 40;                     // penalti tetap saat keluar aspal
-const LINE_W = .35;                       // bobot "jarak di garis balap"
 const PACE_W = .10;                       // poin per km/j rata-rata (dorong lebih cepat)
 // Zigzag: akumulasi |perubahan setir| × kecepatan maju, dengan setir yang
 // dihaluskan dulu (low-pass). Setir mentah bergetar tiap langkah karena sensor
@@ -132,16 +137,17 @@ const XOVER = .35;                         // peluang anak penjelajah = kawin si
 const MIGRATE = .35;                       // peluang anak mulai dari otak juara
 const IMMIGRANT = .05;                     // peluang slot penjelajah diisi otak acak
 
-// v4: skala fitness berubah karena penalti zigzag. slotBest/champFit pada save
-// v3 tidak sebanding (selalu lebih tinggi), jadi save lama sengaja tidak dimuat
-// agar evolusi tidak terkunci. Otak lama tidak dapat dipakai sebagai induk.
-const SAVE_KEY = 'racing-ai-brain-v4';
+// v5: reward "jarak dekat garis tengah" dihapus, jadi skala fitness berubah.
+// slotBest/champFit pada save v4 tidak sebanding (selalu lebih tinggi), jadi
+// save lama sengaja tidak dimuat agar evolusi tidak terkunci. Otak lama tidak
+// dapat dipakai sebagai induk.
+const SAVE_KEY = 'racing-ai-brain-v5';
 
 RA.CFG = {
   W, H,
   TRACK_W, CELL, GW, GH, TRACK_STR,
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
-  CRASH_PEN, LINE_W, PACE_W, ZIG_W, P1_REWARD, POS_W,
+  CRASH_PEN, PACE_W, ZIG_W, P1_REWARD, POS_W,
   NIN, NHID, NOUT, NW,
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
   POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, COLORS, NAMES,

@@ -87,7 +87,6 @@ if (process.env.LAP_FIT_BONUS) global.RA.CFG.LAP_FIT_BONUS = Number(process.env.
 if (process.env.LAP_REF_KMH) global.RA.CFG.LAP_REF_KMH = Number(process.env.LAP_REF_KMH);
 if (process.env.LAP_SPEED_CAP) global.RA.CFG.LAP_SPEED_CAP = Number(process.env.LAP_SPEED_CAP);
 if (process.env.CRASH_PEN) global.RA.CFG.CRASH_PEN = Number(process.env.CRASH_PEN);
-if (process.env.LINE_W) global.RA.CFG.LINE_W = Number(process.env.LINE_W);
 if (process.env.PACE_W) global.RA.CFG.PACE_W = Number(process.env.PACE_W);
 if (process.env.ZIG_W) global.RA.CFG.ZIG_W = Number(process.env.ZIG_W);
 if (process.env.P1_REWARD) global.RA.CFG.P1_REWARD = Number(process.env.P1_REWARD);

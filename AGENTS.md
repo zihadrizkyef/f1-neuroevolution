@@ -136,7 +136,8 @@ render, dan evolusi selalu sinkron.
   kembali ke dua output gas & rem terpisah — waktu keduanya sekitar nol hasilnya saling
   meniadakan dan hampir semua otak acak hanya diam di tempat.
 - Kalau topologi diubah **atau skala fitness berubah**: bump nilai `SAVE_KEY` (sekarang
-  `racing-ai-brain-v4`; v4 = penalti zigzag) supaya save lama tidak dimuat. `load()` juga
+  `racing-ai-brain-v5`; v4 = penalti zigzag, v5 = reward garis tengah dihapus) supaya
+  save lama tidak dimuat. `load()` juga
   menolak otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
   Bump karena skala fitness penting: `slotBest`/`champFit`/`slotEliteFit` tersimpan dalam
   satuan fitness, jadi nilai lama yang lebih tinggi akan mengunci evolusi selamanya.
@@ -161,9 +162,16 @@ render, dan evolusi selalu sinkron.
 - Skor HUD `scoreOf(car) = dist + bonus - pen - ZIG_W*zig` (`pen` = penalti keluar aspal;
   `bonus` termasuk checkpoint, lap, dan P1) dipakai kartu dan penanda pemimpin. Seleksi
   memakai `fitnessOf(car) =
-  dist + LINE_W*line + LAP_FIT_BONUS*laps*lapFactor + POS_W*posPts + PACE_W*pace
+  dist + LAP_FIT_BONUS*laps*lapFactor + POS_W*posPts + PACE_W*pace
   - crash - ZIG_W*zig`:
-  - `line` = jarak yang ditempuh dekat garis tengah (diakumulasi `stepCar`).
+  - **Tidak ada reward "dekat garis tengah"** (v5 menghapus `LINE_W`/`car.line`). Balapan
+    bukan tentang menjaga tengah jalan: mobil bebas memakai seluruh lebar aspal, dan
+    jalur tercepat (apex di tepi dalam) harus ditemukan sendiri oleh evolusi. Garis tengah
+    hanya geometri trek: progres, checkpoint, dan sensor offset `s[8]` di `js/car.js`.
+    Diukur 2026-12-08, 8 seed × 400 gen, LINE_W .35 vs 0: hasil praktis setara (lap
+    pertama 33–264 vs 33–303, lap tercepat 25 gen ~100 vs ~95 km/j, 1 vs 2 seed tanpa
+    lap). Jangan menambahkan kembali reward "mendekati tengah" untuk mengejar
+    kecepatan — yang mendorong kecepatan adalah `lapFactor` dan `PACE_W`.
   - `LAP_FIT_BONUS = 480` ≈ 1,5 lap jarak; ini yang membuat menyelesaikan lap jauh
     lebih berharga daripada nyaris menyelesaikannya. **Jangan kecilkan** tanpa mengukur.
   - `lapFactor = clamp(km/j lap tercepat generasi berjalan / LAP_REF_KMH, .75, LAP_SPEED_CAP)`
@@ -311,7 +319,7 @@ generasi terakhir, dan rata-rata lap per mobil. Bandingkan minimal 5–8 seed:
 hasil neuroevolusi di sini masih bimodal (ada lap utuh atau mentok ±0,4 lap), dan satu
 seed tidak cukup untuk menyimpulkan. Override eksperimen tersedia lewat env:
 `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `SIGMAS_ADAPT`, `MIGRATE`, `XOVER`,
-`IMMIGRANT`, `LINE_W`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
+`IMMIGRANT`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
 `LAP_SPEED_CAP`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `START_V`, `MAX_STEPS`, `POP`.
 - Kecepatan lap praktis dibatasi fisika (grip 5 g, radius tikungan trek): plateau
   sekitar 100–125 km/j. Jadi pengukuran 2026-12-08 dengan reward berskala kecepatan
