@@ -5,9 +5,12 @@
 "use strict";
 
 const { NIN, SENSE_ANG, SENSE_LEN, SENSE_EXTRA, SIDE_ANG, SIDE_LEN, PREVIEW_K, PREVIEW_ANG,
-  CAR_SCALE, PH, TRACK_W } = RA.CFG;
+  LEAD_AT, CAR_SCALE, PH, TRACK_W } = RA.CFG;
 const USE_SIDE = SENSE_EXTRA === 'side' || SENSE_EXTRA === 'both';
 const USE_PREVIEW = SENSE_EXTRA === 'preview' || SENSE_EXTRA === 'both';
+// Selisih kecepatan mobil di depan dihitung Sim (hanya simulasi yang tahu mobil
+// lain) dan dititipkan di car.leadSpd; di sini cukup membacanya.
+const USE_LEAD = SENSE_EXTRA === 'lead';
 const PREVIEW_AT = USE_SIDE ? 12 : 10;
 const { clamp } = RA.util;
 const { isTrack, cl, N } = RA.Track;
@@ -54,6 +57,11 @@ function sense(car) {
   s[9] = clamp(herr / .8, -1, 1);
 
   // input tambahan eksperimen (SENSE_EXTRA); tidak aktif pada default
+  if (USE_LEAD) {
+    // selisih kecepatan mobil di depan (sudah dinormalisasi Sim ke -1..1);
+    // 0 = tidak ada mobil di depan ATAU kecepatannya sama dengan kita.
+    s[LEAD_AT] = car.leadSpd || 0;
+  }
   if (USE_SIDE) {
     for (let i = 0; i < SIDE_ANG.length; i++) {
       const a2 = car.psi + SIDE_ANG[i];

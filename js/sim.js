@@ -13,11 +13,13 @@ const {
   CAR_HIT_R, CAR_HIT_PEN, HIT_CD, HIT_GRACE, HIT_GATE,
   SLOW_KMH, SLOW_STEPS, SLOW_PEN, SLOW_GATE,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES, KMH, START_V,
+  SENSE_EXTRA, LEAD_RANGE, LEAD_SIDE, LEAD_SPD_REF, LEAD_GATE,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT,
   RESTART_GENS, RESTART_N
 } = RA.CFG;
 const { clamp } = RA.util;
 const { cl, N, LEN, PT_PX, CP, EXITS, nearestIdx } = RA.Track;
+const USE_LEAD = SENSE_EXTRA === 'lead';
 
 // Panjang tiap sektor (px) dari checkpoint sebelumnya ke checkpoint ini, searah
 // balap. Dipakai untuk mengubah waktu sektor menjadi km/j, karena sektor punya
@@ -119,6 +121,7 @@ function makeCars(brains) {
       exitPts: 0,         // poin kecepatan keluar tikungan pada generasi berjalan
       exitN: 0,           // jumlah keluar tikungan yang tercatat (statistik)
       exitSum: 0,         // jumlah km/j saat keluar tikungan (statistik)
+      leadSpd: 0,         // selisih kecepatan mobil di depan (input sensor 'lead')
       bonus: 0, score: 0
     });
   }
@@ -379,9 +382,34 @@ function collideCars() {
   }
 }
 
+// Sensor "kecepatan mobil di depan" (SENSE_EXTRA = 'lead'). Car.step tidak boleh
+// tahu soal mobil lain, jadi pencariannya dilakukan di sini sebelum mobil
+// bergerak: tiap mobil menerima selisih kecepatan mobil terdekat yang ada di
+// depan hidungnya dalam kerucut sempit. Positif = mobil depan lebih cepat,
+// negatif = mobil depan lebih lambat (mengerem), 0 = jalan kosong atau sama.
+function senseLead(car) {
+  const on = LEAD_GATE === 'always' ? true
+           : LEAD_GATE === 'champ' ? state.champStarted
+           : false;
+  if (!on) { car.leadSpd = 0; return; }
+  const cs = Math.cos(car.psi), sn = Math.sin(car.psi);
+  let best = Infinity, lead = null;
+  for (const o of state.cars) {
+    if (o === car || !o.alive) continue;       // mobil yang sudah keluar = jalan kosong
+    const dx = o.x - car.x, dy = o.y - car.y;
+    const fwd = dx * cs + dy * sn;
+    if (fwd <= 0 || fwd > LEAD_RANGE) continue;
+    const side = -dx * sn + dy * cs;
+    if (Math.abs(side) > LEAD_SIDE) continue;  // bukan di jalur kita
+    if (fwd < best) { best = fwd; lead = o; }
+  }
+  car.leadSpd = lead ? clamp((lead.spd - car.spd) / LEAD_SPD_REF, -1, 1) : 0;
+}
+
 function simStep() {
   const S = state;
   let alive = 0, maxDist = -Infinity;
+  if (USE_LEAD) for (const c of S.cars) if (c.alive) senseLead(c);
   for (const c of S.cars) {
     if (c.alive) { stepCar(c); if (c.alive) alive++; }
     if (c.dist > maxDist) maxDist = c.dist;

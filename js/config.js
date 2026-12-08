@@ -181,7 +181,17 @@ const EXIT_GATE = 'champ';
 // In = 5 jarak dinding + kecepatan/slip/putaran + offset & arah trek.
 // Out[0] = gas/rem bertanda (+ gas, − rem), out[1] = setir. Satu output bertanda
 // lebih mudah dicari daripada dua output gas/rem terpisah yang saling meniadakan.
-const NIN = 10, NHID = 12, NOUT = 2;
+//
+// Input tambahan eksperimen (default 'none' = topologi 10 input apa adanya):
+//   'lead'    = selisih kecepatan mobil terdekat di depan (1 input, index 10)
+//   'side'    = 2 sinar ±90° berjangkauan pendek (index 10-11)
+//   'preview' = 2 input arah trek ke depan (index 10-11)
+//   'both'    = side + preview (index 10-13)
+// Varian bersifat saling eksklusif supaya index input tidak bertabrakan.
+// Mengubah pilihan ini mengubah NIN/NW, jadi SAVE_KEY wajib di-bump.
+const SENSE_EXTRA = 'none';
+const EXTRA_N = { none: 0, lead: 1, side: 2, preview: 2, both: 4 };
+const NIN = 10 + (EXTRA_N[SENSE_EXTRA] || 0), NHID = 12, NOUT = 2;
 // 10*12 + 12 + 12*2 + 2 = 158 bobot
 const NW = NIN * NHID + NHID + NHID * NOUT + NOUT;
 
@@ -225,11 +235,23 @@ const SENSE_ANG = [-1.05, -.52, 0, .52, 1.05];
 // memperpanjang tanpa mengukur ulang: input yang makin jauh membuat sinyal
 // "tikungan dekat" makin kecil relatif terhadap noise.
 const SENSE_LEN = 220;
-// Eksperimen input otak tambahan (default 'none' = topologi 10 input apa adanya):
-// 'side' = 2 sinar ±90° berjangkauan pendek (SIDE_LEN, sampel 2 px),
-// 'preview' = 2 input arah trek ke depan (sudut tangen idx+k vs idx), 'both' = keduanya.
-// Mengubahnya juga mengubah NIN (lihat tools/headless.js) dan butuh bump SAVE_KEY.
-const SENSE_EXTRA = 'none';
+// Sensor mobil di depan (hanya aktif bila SENSE_EXTRA = 'lead'): simulasi mencari
+// mobil lain terdekat yang berada di depan hidung dalam kerucut sempit, lalu
+// mengirim SELISIH kecepatannya terhadap kecepatan mobil ini. Tujuannya supaya
+// otak bisa belajar menyesuaikan kecepatan pada mobil di depan (pelan bila yang
+// di depan pelan, ikut menyalip bila yang di depan cepat). Catatan: sensor lawan
+// versi jarak + arah (NIN 10→12) sudah diukur merusak evolusi (lihat AGENTS.md),
+// karena input itu ramai saat mobil berkerumun di grid start.
+const LEAD_AT = 10;                       // index input di vektor sensor
+const LEAD_RANGE = 120;                   // px: jangkauan pandang ke depan
+const LEAD_SIDE = 18;                     // px: setengah lebar kerucut pandang
+const LEAD_SPD_REF = .5;                  // px/langkah (≈47 km/j) untuk nilai ±1
+// Kapan sensor mobil depan aktif. 'champ' (default) = input 0 sampai ada mobil
+// yang benar-benar menyelesaikan lap; 'always' = aktif sejak start.
+// Sama alasannya dengan SEC_GATE/HIT_GATE: di fase penemuan mobil berkerumun di
+// grid start sehingga input ini ramai dan otak belajar menghindari lawan, bukan
+// menyusuri trek.
+const LEAD_GATE = 'champ';
 const SIDE_ANG = [-Math.PI / 2, Math.PI / 2];
 const SIDE_LEN = 40;
 const PREVIEW_K = [8, 20];                // titik garis tengah di depan (~9,5 px/titik)
@@ -292,7 +314,8 @@ RA.CFG = {
   SLOW_KMH, SLOW_STEPS, SLOW_PEN, SLOW_GATE,
   NIN, NHID, NOUT, NW,
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
-  POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, SENSE_EXTRA, SIDE_ANG, SIDE_LEN, PREVIEW_K, PREVIEW_ANG, COLORS, NAMES,
+  POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, SENSE_EXTRA, LEAD_AT, LEAD_RANGE, LEAD_SIDE, LEAD_SPD_REF, LEAD_GATE,
+  SIDE_ANG, SIDE_LEN, PREVIEW_K, PREVIEW_ANG, COLORS, NAMES,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT,
   RESTART_GENS, RESTART_N,
   SAVE_KEY

@@ -146,12 +146,18 @@ if (process.env.NHID) {
   C.NW = C.NIN * C.NHID + C.NHID + C.NHID * C.NOUT + C.NOUT;
 }
 if (process.env.SENSE_EXTRA) {
-  // none | side | preview | both: tiap pilihan menambah 2 input (both = 4)
+  // none | lead | side | preview | both. Jumlah input tambahan harus sama dengan
+  // EXTRA_N di js/config.js, kalau tidak NW dan layout bobot jadi meleset.
   const C = global.RA.CFG;
+  const extra = { none: 0, lead: 1, side: 2, preview: 2, both: 4 };
   C.SENSE_EXTRA = process.env.SENSE_EXTRA;
-  C.NIN = 10 + (C.SENSE_EXTRA === 'both' ? 4 : C.SENSE_EXTRA === 'none' ? 0 : 2);
+  C.NIN = 10 + (extra[C.SENSE_EXTRA] || 0);
   C.NW = C.NIN * C.NHID + C.NHID + C.NHID * C.NOUT + C.NOUT;
 }
+if (process.env.LEAD_RANGE) global.RA.CFG.LEAD_RANGE = Number(process.env.LEAD_RANGE);
+if (process.env.LEAD_SIDE) global.RA.CFG.LEAD_SIDE = Number(process.env.LEAD_SIDE);
+if (process.env.LEAD_SPD_REF) global.RA.CFG.LEAD_SPD_REF = Number(process.env.LEAD_SPD_REF);
+if (process.env.LEAD_GATE) global.RA.CFG.LEAD_GATE = process.env.LEAD_GATE;
 if (process.env.PREVIEW_ANG) global.RA.CFG.PREVIEW_ANG = Number(process.env.PREVIEW_ANG);
 if (process.env.SIDE_LEN) global.RA.CFG.SIDE_LEN = Number(process.env.SIDE_LEN);
 if (process.env.NIN) {

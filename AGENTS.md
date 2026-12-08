@@ -436,7 +436,8 @@ eksperimen tersedia lewat env:
 `IMMIGRANT`, `RESTART_GENS`, `RESTART_N`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
 `LAP_SPEED_CAP`, `SEC_REWARD`, `SEC_W`, `SEC_BASE_KMH`, `SEC_REF_KMH`, `SEC_CAP`,
 `SEC_GATE`, `EXIT_REWARD`, `EXIT_W`, `EXIT_BASE_KMH`, `EXIT_REF_KMH`, `EXIT_CAP`,
-`EXIT_GATE`, `CORNER_ANG`, `CORNER_PEAK`, `CORNER_K`, `CORNER_GAP`, `EXIT_AFTER`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `SENSE_LEN`, `CAR_HIT_PEN`,
+`EXIT_GATE`, `CORNER_ANG`, `CORNER_PEAK`, `CORNER_K`, `CORNER_GAP`, `EXIT_AFTER`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `SENSE_LEN`,
+`SENSE_EXTRA` (=`none|lead|side|preview|both`), `LEAD_RANGE`, `LEAD_SIDE`, `LEAD_SPD_REF`, `LEAD_GATE`, `CAR_HIT_PEN`,
 `CAR_HIT_R`, `HIT_CD`, `HIT_GRACE`, `HIT_GATE`, `SLOW_KMH`, `SLOW_STEPS`,
 `SLOW_PEN`, `SLOW_GATE`, `NIN`, `NHID`, `START_V`, `MAX_STEPS`, `POP`.
 `TRACE=<gen>` mencetak hasil tiap mobil per generasi (jarak, lap, km/j, fitness,
@@ -512,6 +513,24 @@ poin sektor) — berguna untuk melihat apakah mobil terjebak di lap lambat.
   setengahnya tetapi generasi berlap 237 → 184/155 (mobil belakang start di tikungan). Input itu ramai justru saat mobil berkerumun (grid start), jadi
   otak belajar bereaksi pada lawan alih-alih pada trek. Kalau tetap ingin dicoba, ukur
   20 seed lebih dulu.
+- **Sensor kecepatan mobil di depan (`SENSE_EXTRA = 'lead'`) juga kalah, jangan
+  dinyalakan sebagai default.** Varian ini (1 input, index 10 = `(spd mobil depan −
+  spd kita) / LEAD_SPD_REF`, dicari `Sim.senseLead()` dalam kerucut `LEAD_SIDE` px
+  sampai `LEAD_RANGE` px ke depan; `0` = jalan kosong atau kecepatan sama) diukur
+  2026-12-08, 8 seed (1–8) × 400 gen, `LEAD_GATE` dua varian:
+
+  | varian | seed bisa lap | lap pertama (rata-rata gen) | gen berlap | 4 mobil lap | km/j lap 25 gen akhir | tampilan |
+  |---|---|---|---|---|---|---|
+  | baseline NIN 10 | 7/8 | 162,7 | 1663/3200 | 875 | 103,8 | 1,65 |
+  | lead, `LEAD_GATE='always'` | 5/8 | 93,2 | 1328/3200 | 197 | 91,4 | 0,97 |
+  | lead, `LEAD_GATE='champ'` | 6/8 | 134,3 | 1424/3200 | 34 | 100,5 | 1,23 |
+
+  Yang paling parah adalah generasi dengan **empat mobil lap**: 875 → 197 (`always`)
+  dan → 34 (`champ`). Gerbang `champ` memang memperbaiki kecepatan lap, tetapi justru
+  menghancurkan kelaparan mobil lain — input ini membuat mobil belajar "ikut-ikutan"
+  kecepatan lawan, bukan kecepatannya sendiri. Karena itu `SENSE_EXTRA` tetap
+  `'none'` (NIN 10) dan `SAVE_KEY` tidak perlu di-bump. Jangan jadikan default
+  tanpa mengukur 20 seed lebih dulu.
 - **Penalti zigzag harus memakai setir yang dihaluskan.** |Δsetir| mentah didominasi
   getaran sensor berundak; menghukumnya (uji `ZIG_W` 0,05–0,1) bukan membuat jalur lebih
   mulus, tetapi memperlambat pencarian lap dan di beberapa seed membuat mobil berhenti
