@@ -40,6 +40,12 @@ const LAP_FIT_BONUS = 480;                // bonus fitness tiap lap (≈1,5 lap 
 // Garis tengah hanya dipakai sebagai geometri trek (progres, checkpoint,
 // sensor offset di js/car.js), bukan sebagai target yang dibayar.
 const CRASH_PEN = 40;                     // penalti tetap saat keluar aspal
+// Pace = km/j rata-rata sepanjang umur mobil; hanya positif, jadi mobil pelan
+// tidak dihukum, tetapi mobil cepat dapat lebih. Sempat dicoba .25 (dan .40);
+// di 40 seed × 400 generasi PACE_W .40 merusak (hanya 13/20 seed bisa lap di
+// uji 20 seed pertama) dan .25 tidak konsisten antar-set seed, jadi .10
+// dipertahankan. Yang menaikkan kecepatan terukur adalah bonus kecepatan
+// sektor + slot mutasi yang tidak lagi terbuang (SIGMAS_AFTER[0]).
 const PACE_W = .10;                       // poin per km/j rata-rata (dorong lebih cepat)
 // Zigzag: akumulasi |perubahan setir| × kecepatan maju, dengan setir yang
 // dihaluskan dulu (low-pass). Setir mentah bergetar tiap langkah karena sensor
@@ -61,6 +67,34 @@ const ZIG_W = .6;                         // bobot penalti osilasi setir (zigzag
 // waktu lap, bukan sekadar jumlah lap, tanpa kembali ke bonus berbasis rekor.
 const LAP_REF_KMH = 100;                  // km/j acuan untuk bonus lap penuh
 const LAP_SPEED_CAP = 2;                  // batas atas pengali bonus lap
+
+// Kecepatan sektor: selain lap, tiap checkpoint yang dilewati juga membayar
+// bonus kecepatan sektor yang baru ditempuh. Satu sektor punya jarak tetap,
+// jadi waktu sektor langsung berarti kecepatan: sektor cepat dibayar lebih.
+// Bedanya dengan bonus lap, hadiahnya datang per sektor (bukan menunggu lap
+// penuh), sehingga tiap sektor yang lebih cepat langsung dibayar. Bonus baru
+// aktif setelah fase juara (lihat SEC_GATE) supaya fase penemuan lap tidak
+// dikejar ngebut. Bonusnya bertingkat di atas SEC_BASE_KMH: sektor lambat tidak
+// dapat apa pun (tidak ada hadiah gratis yang mendilusi sinyal kecepatan).
+const SEC_REWARD = 18;                    // poin HUD tiap sektor pada kecepatan referensi
+// 30% poin sektor masuk fitness. Diukur 40 seed × 400 generasi: bonus ini
+// sendirian praktis netral (hampir identik baseline) — sinyal kecepatannya
+// melengkapi HUD, tetapi supaya benar-benar terpakai evolusi butuh variasi
+// mutasi di slot yang tadinya sigma 0 (lihat SIGMAS_AFTER). Jangan naikkan
+// bobot ini tanpa mengukur: reward per kejadian yang terlalu besar bisa
+// mengunci slotBest/champFit pada sektor yang kebetulan cepat.
+const SEC_W = .3;                         // bobot fitness poin kecepatan sektor
+const SEC_BASE_KMH = 80;                  // di bawah ini bonus sektor = 0
+const SEC_REF_KMH = 30;                   // kenaikan km/j untuk bonus penuh (1×)
+const SEC_CAP = 2;                        // batas atas pengali bonus sektor
+// Kapan bonus kecepatan sektor aktif. 'lap' = hanya setelah mobil itu sendiri
+// menyelesaikan lap (fase penemuan tetap bersih), 'champ' = setelah balapan
+// punya juara yang bisa lap, 'always' = sejak checkpoint pertama. Diukur 20
+// seed × 400 generasi: 'always' memperlambat penemuan lap (lap pertama 132 →
+// 177, seed yang bisa lap 18/20 → 17/20, generasi berlap 241 → 190), 'champ'
+// setara baseline. Jangan set 'always'. Gate 'lap' nyaris tidak aktif karena
+// mobil biasanya baru menyelesaikan satu lap per generasi.
+const SEC_GATE = 'champ';
 
 // ── posisi balap (mengejar P1) ──
 // P1 = jarak terjauh di antara mobil. Tiap kali mobil melewati checkpoint
@@ -128,7 +162,15 @@ const NAMES = ['Merah', 'Biru', 'Kuning', 'Ungu'];
 // ulang dan tampilan jauh lebih buruk dari best-ever.
 const SIGMAS = [.18, .28, .38, .50];       // besar mutasi saat masih mencari lap pertama
 // Setelah ada lap: mutasi kecil dari elit supaya mobil lain ikut bisa lap.
-const SIGMAS_AFTER = [0, .02, .04, .08];
+// Slot 0 JANGAN 0: generasi ganjil menjalankan anak mutasi untuk tiap slot
+// selain juara, jadi sigma 0 hanya mengevaluasi salinan identik dengan generasi
+// genap — 25% evaluasi terbuang sehingga garis itu tidak pernah mencari varian
+// yang lebih cepat. Diukur 40 seed × 400 generasi: .05 pada slot 0 menaikkan
+// kecepatan lap 25 gen terakhir 98,3 → 101,1 km/j (rata-rata semua seed
+// 83,6 → 85,9), tampilan 1,52 → 1,57 lap, tanpa mengurangi seed yang bisa lap
+// (34/40) maupun generasi berlap (207/400). Membesarkan slot lain (mis.
+// .05,.04,.08,.10) hasilnya sama.
+const SIGMAS_AFTER = [.05, .02, .04, .08];
 // Sigma untuk slot yang belum punya elit lap: cukup untuk beradaptasi dengan
 // posisi start slotnya, tetapi tidak sebesar fase penemuan.
 const SIGMAS_ADAPT = [0, .10, .12, .16];
@@ -137,16 +179,16 @@ const XOVER = .35;                         // peluang anak penjelajah = kawin si
 const MIGRATE = .35;                       // peluang anak mulai dari otak juara
 const IMMIGRANT = .05;                     // peluang slot penjelajah diisi otak acak
 
-// v5: reward "jarak dekat garis tengah" dihapus, jadi skala fitness berubah.
-// slotBest/champFit pada save v4 tidak sebanding (selalu lebih tinggi), jadi
-// save lama sengaja tidak dimuat agar evolusi tidak terkunci. Otak lama tidak
-// dapat dipakai sebagai induk.
-const SAVE_KEY = 'racing-ai-brain-v5';
+// v6: bonus kecepatan sektor ditambahkan, jadi skala fitness berubah (semua
+// fitness baru lebih tinggi). Save v5 tidak dimuat agar slotBest/champFit lama
+// tidak membajak seleksi dengan satuan yang berbeda.
+const SAVE_KEY = 'racing-ai-brain-v6';
 
 RA.CFG = {
   W, H,
   TRACK_W, CELL, GW, GH, TRACK_STR,
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
+  SEC_REWARD, SEC_W, SEC_BASE_KMH, SEC_REF_KMH, SEC_CAP, SEC_GATE,
   CRASH_PEN, PACE_W, ZIG_W, P1_REWARD, POS_W,
   NIN, NHID, NOUT, NW,
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,

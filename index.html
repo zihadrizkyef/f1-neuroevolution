@@ -57,11 +57,12 @@
       <h2>Reward &amp; hukuman</h2>
       <ul>
         <li><b>Maju = +1</b> tiap ruas garis tengah yang dilewati.</li>
-        <li><b>Checkpoint +10, lap +150.</b> Poin lap dikali kecepatan lap (0,75–2×), jadi lap cepat dibayar lebih. Poinnya tetap per kejadian, bukan hanya untuk mobil tercepat sepanjang masa.</li>
+        <li><b>Checkpoint +10, lap +150.</b> Poin lap dikali kecepatan lap (0,75–2×, acuan 100 km/j), jadi lap cepat dibayar lebih besar.</li>
+        <li><b>Sektor cepat +18.</b> Setelah ada mobil yang bisa menyelesaikan lap (fase juara), tiap sektor yang dilewati juga dibayar menurut kecepatannya: di bawah 80 km/j = 0, 110 km/j = penuh, sampai 2× di 140 km/j. Jadi ngebut sesaat tidak bisa menutupi sektor yang pelan.</li>
         <li><b>P1 +12 per checkpoint.</b> Mobil yang memimpin balapan saat melewati checkpoint dapat bonus posisi, jadi mobil didorong menyalip pemimpin — bukan hanya berlari sendirian. Bonus posisi juga ikut seleksi dengan bobot ringan agar rekor fitness tidak terkunci oleh generasi yang kebetulan banyak memimpin.</li>
         <li><b>Keluar aspal = −40</b> dan mobil berhenti. Penaltinya tetap, jadi makin jauh sempat maju, makin untung dibanding keluar di awal.</li>
         <li><b>Zigzag dihukum.</b> Setir yang membelok kiri-kanan bergantian (setelah dihaluskan) mengurangi reward dan fitness; belok mulus di tikungan tidak dihukum. Penaltinya sebanding jarak, jadi mobil yang diam tidak mendapat hukuman gratis.</li>
-        <li><b>Seleksi juga menilai</b> kecepatan rata-rata, kecepatan lap tercepat, poin posisi P1, dan hukuman zigzag — mobil didorong mengejar lap yang lebih cepat sekaligus menyalip pemimpin. Mobil yang diam tidak mendapat poin. Tidak ada bonus untuk bertahan di tengah jalan: mobil bebas memakai seluruh lebar aspal selama tidak keluar, jadi evolusi sendirilah yang menemukan jalur tercepat.</li>
+        <li><b>Seleksi juga menilai</b> kecepatan rata-rata, kecepatan lap dan kecepatan sektor, poin posisi P1, dan hukuman zigzag — mobil didorong mengejar lap yang lebih cepat sekaligus menyalip pemimpin. Mobil yang diam tidak mendapat poin. Tidak ada bonus untuk bertahan di tengah jalan: mobil bebas memakai seluruh lebar aspal selama tidak keluar, jadi evolusi sendirilah yang menemukan jalur tercepat.</li>
         <li><b>Reward</b> di kartu = poin generasi berjalan (termasuk penalti).</li>
         <li>Sebelum ada lap, keempat mobil menjelajah sendiri. Setelah ada lap, satu mobil selalu menjalankan juara tanpa mutasi dan mobil lain bermutasi kecil dari juara/elit slotnya — jadi mobil yang sudah bisa lap tidak hilang. Babak berakhir saat semua keluar aspal, macet, atau langkah habis.</li>
       </ul>

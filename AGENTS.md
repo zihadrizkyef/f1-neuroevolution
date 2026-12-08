@@ -136,7 +136,8 @@ render, dan evolusi selalu sinkron.
   kembali ke dua output gas & rem terpisah — waktu keduanya sekitar nol hasilnya saling
   meniadakan dan hampir semua otak acak hanya diam di tempat.
 - Kalau topologi diubah **atau skala fitness berubah**: bump nilai `SAVE_KEY` (sekarang
-  `racing-ai-brain-v5`; v4 = penalti zigzag, v5 = reward garis tengah dihapus) supaya
+  `racing-ai-brain-v6`; v4 = penalti zigzag, v5 = reward garis tengah dihapus,
+  v6 = bonus kecepatan sektor) supaya
   save lama tidak dimuat. `load()` juga
   menolak otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
   Bump karena skala fitness penting: `slotBest`/`champFit`/`slotEliteFit` tersimpan dalam
@@ -152,6 +153,17 @@ render, dan evolusi selalu sinkron.
   .75–2×, lihat `fitnessOf`/`crossCp`) supaya lap cepat dibayar lebih. Jangan kembali
   ke bonus berbasis rekor: hanya mobil tercepat sepanjang masa yang dapat poin, sinyal
   untuk mobil lain jadi nol.
+- **Bonus kecepatan sektor** (`SEC_*` di `js/config.js`, `sectorFactor`/`crossCp`):
+  tiap checkpoint yang dilewati (kecuali start/finish pertama) membayar bonus menurut
+  kecepatan rata-rata sektor itu. Sektor punya jarak tetap, jadi waktu tempuh langsung
+  berarti kecepatan; bonusnya bertingkat `clamp((km/j - SEC_BASE_KMH) / SEC_REF_KMH,
+  0, SEC_CAP)` — di bawah 80 km/j dapat 0, 110 km/j penuh (18 poin), 140 km/j 2× (36).
+  `SEC_W = .3` masuk fitness sebagai `SEC_W * car.secPts`. Bonus ini **hanya aktif
+  setelah `state.champStarted`** (`SEC_GATE = 'champ'`): kalau dibayar sejak checkpoint
+  pertama, fase penemuan lap melambat parah (20 seed × 400 gen: lap pertama 132 → 177,
+  seed yang bisa lap 18/20 → 17/20, generasi berlap 241 → 190). Jangan set `'always'`.
+  Jangan pula mengandalkan gate `'lap'` (hanya mobil yang sudah lap): sinyalnya nyaris
+  tidak aktif karena mobil biasanya baru menyelesaikan 1 lap per generasi.
 - **P1 = jarak terjauh** (`isLeader` di `js/sim.js`). Tiap checkpoint yang dilewati saat
   memimpin memberi `P1_REWARD = 12` poin (`car.posPts`, ikut `scoreOf`), jadi mobil
   didorong menyalip pemimpin. Seleksi hanya memakai `POS_W = .1 × posPts`; **jangan
@@ -160,9 +172,9 @@ render, dan evolusi selalu sinkron.
   berlap 191 → 153; POS_W .1 pada 400 gen setara baseline). P1 memakai `dist`, bukan
   skor, supaya penalti mobil lain tidak menciptakan poin gratis.
 - Skor HUD `scoreOf(car) = dist + bonus - pen - ZIG_W*zig` (`pen` = penalti keluar aspal;
-  `bonus` termasuk checkpoint, lap, dan P1) dipakai kartu dan penanda pemimpin. Seleksi
-  memakai `fitnessOf(car) =
-  dist + LAP_FIT_BONUS*laps*lapFactor + POS_W*posPts + PACE_W*pace
+  `bonus` termasuk checkpoint, lap, kecepatan sektor, dan P1) dipakai kartu dan penanda
+  pemimpin. Seleksi memakai `fitnessOf(car) =
+  dist + LAP_FIT_BONUS*laps*lapFactor + SEC_W*secPts + POS_W*posPts + PACE_W*pace
   - crash - ZIG_W*zig`:
   - **Tidak ada reward "dekat garis tengah"** (v5 menghapus `LINE_W`/`car.line`). Balapan
     bukan tentang menjaga tengah jalan: mobil bebas memakai seluruh lebar aspal, dan
@@ -171,7 +183,7 @@ render, dan evolusi selalu sinkron.
     Diukur 2026-12-08, 8 seed × 400 gen, LINE_W .35 vs 0: hasil praktis setara (lap
     pertama 33–264 vs 33–303, lap tercepat 25 gen ~100 vs ~95 km/j, 1 vs 2 seed tanpa
     lap). Jangan menambahkan kembali reward "mendekati tengah" untuk mengejar
-    kecepatan — yang mendorong kecepatan adalah `lapFactor` dan `PACE_W`.
+    kecepatan — yang mendorong kecepatan adalah `lapFactor`, `SEC_W`, dan `PACE_W`.
   - `LAP_FIT_BONUS = 480` ≈ 1,5 lap jarak; ini yang membuat menyelesaikan lap jauh
     lebih berharga daripada nyaris menyelesaikannya. **Jangan kecilkan** tanpa mengukur.
   - `lapFactor = clamp(km/j lap tercepat generasi berjalan / LAP_REF_KMH, .75, LAP_SPEED_CAP)`
@@ -181,6 +193,17 @@ render, dan evolusi selalu sinkron.
     untung daripada tidak menyelesaikan lap; jangan hapus batas itu. Jangan ganti
     dengan bonus "pecahkan rekor" — sinyal jadi nol untuk mobil lain.
   - `PACE_W = .10` × km/j rata-rata, hanya positif (mobil pelan tidak dihukum).
+    Sempat dicoba `.25` dan `.40`: `.40` merusak (20 seed × 400 gen: hanya 13/20 seed
+    bisa lap) dan `.25` tidak konsisten antar-set seed (menang di seed 1–20, kalah di
+    seed 21–40), jadi pertahankan `.10`.
+  - `SEC_W * secPts` = poin kecepatan sektor (lihat bagian bonus kecepatan sektor).
+    Akumulasi per checkpoint, jadi tidak bisa dipanen dengan berputar di tempat:
+    checkpoint hanya dibayar sekali per lap dan harus dilewati ke depan.
+  - Kecepatan menuju plateau fisika: grip ~5 g dan radius tikungan membatasi lap
+    sekitar 100–125 km/j (beberapa seed menemukan jalur lebih cepat, mis. 146 km/j).
+    Karena itu reward kecepatan biasanya memindahkan mobil yang lambat ke dekat plateau,
+    bukan menaikkan rekor terus-menerus; jangan menyimpulkan reward gagal hanya karena
+    lap tercepat tidak naik drastis.
   - `zig` = akumulasi `|Δsetir| × vx` untuk setir yang **sudah dihaluskan** (low-pass .12
     di `js/car.js`), jadi hanya osilasi jalur yang terlihat yang dihitung; getaran setir
     tiap langkah akibat sensor berundak tidak. Ditimbang `vx` supaya penalti sebanding
@@ -244,7 +267,13 @@ render, dan evolusi selalu sinkron.
     tetap tampil dan sekaligus menguji elit pinjaman di slot yang belum punya elit.
     **Generasi ganjil**: mutasi kecil dari base — `SIGMAS_AFTER[i]` bila slot sudah
     punya elit, `SIGMAS_ADAPT[i]` bila belum — dengan boost `min(2, 1 + noImprove/60)`.
-    Peluang `IMMIGRANT = .05` mengganti satu anak dengan otak acak.
+    Peluang `IMMIGRANT = .05` mengganti satu anak dengan otak acak. `SIGMAS_AFTER[0]`
+    tidak boleh 0: slot 0 bukan juara, jadi sigma 0 membuat generasi ganjil
+    mengevaluasi salinan identik dengan generasi genap (25% evaluasi terbuang).
+    Diukur 2026-12-08, 40 seed × 400 gen: `.05` di slot 0 menaikkan kecepatan lap
+    25 gen terakhir 98,3 → 101,1 km/j (rata-rata semua seed 83,6 → 85,9), tampilan
+    1,52 → 1,57 lap, seed yang bisa lap tetap 34/40 dan generasi berlap 207/400.
+    Membesarkan slot lain tidak menambah apa-apa.
 - Jangan kembalikan ke "semua mobil selalu mutasi dari elit sendiri" (tanpa juara):
   hasilnya best-ever 2–3 lap tetapi tampilan sehari-hari 0.2–0.8 lap karena otak
   terbaik tidak pernah diuji ulang. Jangan juga menguncupkan ke 1 juara + mutasi sejak
@@ -282,8 +311,8 @@ render, dan evolusi selalu sinkron.
   di `main.js` bila menambah metrik.
 - Tiap kartu menampilkan `Lap Terbaik` (`state.carBestLap[i]`), `Lap Sekarang`
   (stopwatch `stepCount - car.lapStartStep`), `Lap Terakhir` (`state.carLastLap[i]`),
-  `Jarak`, `Reward` (`Sim.scoreOf(car)` = jarak + checkpoint/lap − penalti keluar aspal
-  − penalti zigzag), `Sektor`
+  `Jarak`, `Reward` (`Sim.scoreOf(car)` = jarak + checkpoint/lap/kecepatan sektor/posisi
+  − penalti keluar aspal − penalti zigzag), `Sektor`
   (`car.cpPtr`), dan `Km/j`. Kartu diberi class `.lead` untuk
   pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat rekor lap mobil itu
   dipecahkan (`state.carLapFlash[i] > 0`). Status mobil mati menampilkan
@@ -324,22 +353,34 @@ Harness memuat `js/*.js` dengan stub DOM/canvas (grid occupancy dihitung ulang d
 jarak ke polyline), lalu mencetak jarak terbaik, generasi lap pertama, jumlah generasi
 yang punya lap, **jumlah generasi dengan keempat mobil lap**, `slotBest`, **waktu/km/j
 lap tercepat** (global dan rata-rata 25 generasi terakhir), rata-rata tampilan 25
-generasi terakhir, dan rata-rata lap per mobil. Bandingkan minimal 5–8 seed:
-hasil neuroevolusi di sini masih bimodal (ada lap utuh atau mentok ±0,4 lap), dan satu
-seed tidak cukup untuk menyimpulkan. Override eksperimen tersedia lewat env:
+generasi terakhir, rata-rata lap per mobil, dan poin kecepatan sektor. Bandingkan
+minimal 5–8 seed (untuk perubahan reward, lebih baik 20 seed × 400 generasi: hasil
+neuroevolusi di sini bimodal dan seed lottery bisa membalik kesimpulan). Override
+eksperimen tersedia lewat env:
 `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `SIGMAS_ADAPT`, `MIGRATE`, `XOVER`,
 `IMMIGRANT`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
-`LAP_SPEED_CAP`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `START_V`, `MAX_STEPS`, `POP`.
+`LAP_SPEED_CAP`, `SEC_REWARD`, `SEC_W`, `SEC_BASE_KMH`, `SEC_REF_KMH`, `SEC_CAP`,
+`SEC_GATE`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `START_V`, `MAX_STEPS`, `POP`.
+`TRACE=<gen>` mencetak hasil tiap mobil per generasi (jarak, lap, km/j, fitness,
+poin sektor) — berguna untuk melihat apakah mobil terjebak di lap lambat.
 - Kecepatan lap praktis dibatasi fisika (grip 5 g, radius tikungan trek): plateau
   sekitar 100–125 km/j. Jadi pengukuran 2026-12-08 dengan reward berskala kecepatan
-  menunjukkan perbaikan kecil (rata-rata lap tercepat 25 gen terakhir ~104 → ~106 km/j
-  di 4 seed, 400 gen), bukan lompatan besar. Jangan menyimpulkan reward gagal hanya
-  karena lap km/j tidak naik drastis.
+  menunjukkan perbaikan kecil, bukan lompatan besar. Yang terukur untuk bonus
+  kecepatan sektor + `SIGMAS_AFTER[0] = .05` (40 seed × 400 gen): kecepatan lap
+  25 gen terakhir 98,3 → 101,1 km/j (rata-rata semua seed 83,6 → 85,9), tampilan
+  1,52 → 1,57 lap, seed yang bisa lap tetap 34/40, generasi berlap 207 → 206.
+  Bonus sektor saja (tanpa mengisi slot sigma) praktis netral; kenaikan kecepatan
+  datang dari evaluasi slot 0 yang tidak lagi terbuang. Jangan menyimpulkan reward
+  gagal hanya karena lap km/j tidak naik drastis.
 
 ## Jebakan yang diketahui
 
 - Urutan `<script>` di `index.html` adalah kontrak: modul memakai `RA.*` milik modul
   sebelumnya saat load. Menukar urutan bisa memunculkan `undefined` di luar dugaan.
+- **Bonus kecepatan sektor (`SEC_*`) jangan dibayar sejak checkpoint pertama.** Sinyal
+  kecepatan dini membuat mobil mengejar ngebut sebelum belajar menyusuri trek: lap
+  pertama lebih lambat, lebih sedikit seed bisa lap, dan juara terjebak di lap kasar.
+  Gerbangnya `SEC_GATE = 'champ'` (aktif setelah ada mobil yang benar-benar lap).
 - `track_data.json` tidak otomatis masuk ke halaman; penyalinan `TRACK_STR` manual.
 - Garis start selalu di `cl[0]`; kalau daftar titik tidak dirotasi, start line dan urutan
   checkpoint bisa tidak sesuai maksud.

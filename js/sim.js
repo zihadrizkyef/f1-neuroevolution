@@ -7,12 +7,32 @@
 
 const {
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
+  SEC_REWARD, SEC_W, SEC_BASE_KMH, SEC_REF_KMH, SEC_CAP, SEC_GATE,
   CRASH_PEN, PACE_W, ZIG_W, P1_REWARD, POS_W,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES, KMH, START_V,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT
 } = RA.CFG;
 const { clamp } = RA.util;
 const { cl, N, LEN, PT_PX, CP, nearestIdx } = RA.Track;
+
+// Panjang tiap sektor (px) dari checkpoint sebelumnya ke checkpoint ini, searah
+// balap. Dipakai untuk mengubah waktu sektor menjadi km/j, karena sektor punya
+// jarak tetap: waktu singkat = sektor cepat.
+const SEC_PX = (function () {
+  const out = [];
+  for (let k = 0; k < N_CP; k++) {
+    const from = CP[(k - 1 + N_CP) % N_CP], to = CP[k];
+    let sum = 0, i = from;
+    for (let guard = 0; guard <= N; guard++) {
+      if (i === to) break;
+      const a = cl[i], b = cl[(i + 1) % N];
+      sum += Math.hypot(b.x - a.x, b.y - a.y);
+      i = (i + 1) % N;
+    }
+    out.push(sum);
+  }
+  return out;
+})();
 
 const state = {
   cars: [],
@@ -84,6 +104,7 @@ function makeCars(brains) {
       lastLP: 0,          // nilai low-pass langkah sebelumnya (dasar Δsetir)
       pen: 0,             // penalti yang sudah dikenakan (keluar aspal)
       posPts: 0,          // poin memimpin (P1) saat checkpoint pada generasi berjalan
+      secPts: 0,          // poin bonus kecepatan sektor pada generasi berjalan
       bonus: 0, score: 0
     });
   }
@@ -99,10 +120,11 @@ function resetRace(brains) {
 }
 
 // ── reward & punishment ──
-// Skor HUD = kemajuan + poin checkpoint/lap − penalti keluar aspal. Fitness
-// seleksi menambahkan bonus lap besar, jarak di garis balap, dan pace supaya
-// mobil yang menyelesaikan lap selalu menang atas yang nyaris, tanpa memberi
-// hadiah kepada mobil yang diam.
+// Skor HUD = kemajuan + poin checkpoint/lap/kecepatan sektor/posisi − penalti
+// keluar aspal − penalti zigzag. Fitness seleksi menambahkan bonus lap besar,
+// poin kecepatan sektor, dan pace supaya mobil yang menyelesaikan lap selalu
+// menang atas yang nyaris, dan mobil yang cepat menang atas yang lambat, tanpa
+// memberi hadiah kepada mobil yang diam.
 function scoreOf(car) {
   return car.dist + car.bonus - car.pen - ZIG_W * car.zig;
 }
@@ -112,11 +134,28 @@ function lapKmh(lapT) {
   return isFinite(lapT) && lapT > 0 ? (LEN / lapT) * KMH : 0;
 }
 
-// pengali bonus lap: makin cepat lap, makin besar. Dibatasi supaya lap yang
-// lambat tetap menghasilkan poin lebih banyak daripada tidak menyelesaikan lap.
+// pengali bonus lap: makin cepat lap, makin besar. Batas .75 menjamin lap
+// lambat tetap lebih untung daripada tidak menyelesaikan lap; batas atas
+// LAP_SPEED_CAP mencegah satu lap super cepat mendominasi seleksi.
+function speedFactor(kmh) {
+  return clamp(kmh / LAP_REF_KMH, .75, LAP_SPEED_CAP);
+}
+
 function lapSpeedFactor(lapT) {
   if (!isFinite(lapT) || lapT <= 0) return 0;
-  return clamp(lapKmh(lapT) / LAP_REF_KMH, .75, LAP_SPEED_CAP);
+  return speedFactor(lapKmh(lapT));
+}
+
+// km/j rata-rata sektor yang baru ditempuh, dari panjang sektor tetap.
+function sectorKmh(k, secT) {
+  return secT > 0 ? (SEC_PX[k] / secT) * KMH : 0;
+}
+
+// pengali bonus sektor: 0 di bawah SEC_BASE_KMH, lalu naik linear sampai
+// SEC_CAP. Sektor yang lambat tidak dibayar supaya bonus benar-benar milik
+// kecepatan, bukan sekadar "berhasil melewati checkpoint".
+function sectorFactor(k, secT) {
+  return clamp((sectorKmh(k, secT) - SEC_BASE_KMH) / SEC_REF_KMH, 0, SEC_CAP);
 }
 
 function lapKmhOf(car) {
@@ -144,6 +183,7 @@ function fitnessOf(car) {
   const lapFactor = car.laps > 0 ? lapSpeedFactor(car.bestLap) : 0;
   return car.dist
        + LAP_FIT_BONUS * car.laps * lapFactor
+       + SEC_W * car.secPts
        + POS_W * car.posPts
        + PACE_W * pace - crash
        - ZIG_W * car.zig;
@@ -154,6 +194,19 @@ function crossCp(car) {
   const k = car.cpPtr;
   const secT = S.stepCount - car.lastCpStep;     // waktu sejak checkpoint sebelumnya
   car.lastCpStep = S.stepCount;
+
+  // Bonus kecepatan sektor: sektor punya jarak tetap, jadi waktu tempuh
+  // langsung mencerminkan kecepatan. Kapan aktif diatur SEC_GATE supaya fase
+  // penemuan (belajar menyusuri trek) tidak ditekan ngebut sebelum bisa lap.
+  // Lewati sektor semu saat start/finish belum pernah dilewati.
+  const secOn = SEC_GATE === 'always' ? true
+              : SEC_GATE === 'champ' ? state.champStarted
+              : car.laps > 0;
+  if (secOn && (k !== 0 || car.lapStartStep >= 0)) {
+    const pts = SEC_REWARD * sectorFactor(k, secT);
+    car.secPts += pts;
+    car.bonus += Math.round(pts);
+  }
 
   if (k === 0) {
     // garis start/finish: tutup lap sebelumnya, mulai timer lap baru
@@ -259,7 +312,8 @@ function evolve() {
   // snapshot untuk debug/headless (mobil lama akan diganti resetRace)
   S.lastGen = S.cars.map(c => ({
     dist: c.dist, laps: c.laps, fit: fitnessOf(c), pen: c.pen, steps: c.stepsAlive,
-    lapT: c.bestLap, lapKmh: lapKmhOf(c), posPts: c.posPts, zig: c.zig
+    lapT: c.bestLap, lapKmh: lapKmhOf(c), posPts: c.posPts, secPts: c.secPts,
+    zig: c.zig
   }));
 
   // tiap garis mencatat otaknya sendiri; juara mencatat yang terbaik semesta

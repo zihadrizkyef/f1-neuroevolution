@@ -88,6 +88,12 @@ if (process.env.LAP_REF_KMH) global.RA.CFG.LAP_REF_KMH = Number(process.env.LAP_
 if (process.env.LAP_SPEED_CAP) global.RA.CFG.LAP_SPEED_CAP = Number(process.env.LAP_SPEED_CAP);
 if (process.env.CRASH_PEN) global.RA.CFG.CRASH_PEN = Number(process.env.CRASH_PEN);
 if (process.env.PACE_W) global.RA.CFG.PACE_W = Number(process.env.PACE_W);
+if (process.env.SEC_REWARD) global.RA.CFG.SEC_REWARD = Number(process.env.SEC_REWARD);
+if (process.env.SEC_W) global.RA.CFG.SEC_W = Number(process.env.SEC_W);
+if (process.env.SEC_BASE_KMH) global.RA.CFG.SEC_BASE_KMH = Number(process.env.SEC_BASE_KMH);
+if (process.env.SEC_REF_KMH) global.RA.CFG.SEC_REF_KMH = Number(process.env.SEC_REF_KMH);
+if (process.env.SEC_CAP) global.RA.CFG.SEC_CAP = Number(process.env.SEC_CAP);
+if (process.env.SEC_GATE) global.RA.CFG.SEC_GATE = process.env.SEC_GATE;
 if (process.env.ZIG_W) global.RA.CFG.ZIG_W = Number(process.env.ZIG_W);
 if (process.env.P1_REWARD) global.RA.CFG.P1_REWARD = Number(process.env.P1_REWARD);
 if (process.env.POS_W) global.RA.CFG.POS_W = Number(process.env.POS_W);
@@ -201,6 +207,19 @@ while (S.gen <= targetGen) {
       kmh: cur.spdN ? (cur.spdSum / cur.spdN) * KMH : 0,
       leadZig: lead.dist > 1 ? (lead.zig || 0) / lead.dist : 0
     });
+    if (process.env.TRACE) {
+      const lo = Number(process.env.TRACE) || 0;
+      if (genBefore >= lo) {
+        console.log('gen ' + genBefore + ' | ' + last.map((s, i) =>
+          '#' + i + ' d=' + s.dist.toFixed(0) +
+          ' lap=' + s.laps +
+          ' kmh=' + (s.lapKmh || 0).toFixed(0) +
+          ' fit=' + s.fit.toFixed(0) +
+          ' sec=' + (s.secPts || 0).toFixed(0) +
+          ' alive=' + (s.pen ? 0 : 1)
+        ).join(' | '));
+      }
+    }
     cur = { spdSum: 0, spdN: 0 };
   }
 }
@@ -245,6 +264,8 @@ console.log('tampilan 25 gen terakhir (rata-rata jarak terjauh):', visAvg.toFixe
 console.log('lap rata-rata per mobil (25 gen terakhir):', tailCarLaps.join(' '));
 const tailPos = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.posPts || 0), 0) / POP, 0) / tail.length;
 console.log('reward posisi 25 gen terakhir (rata-rata per mobil):', tailPos.toFixed(1), 'poin');
+const tailSec = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.secPts || 0), 0) / POP, 0) / tail.length;
+console.log('poin kecepatan sektor 25 gen terakhir (rata-rata per mobil):', tailSec.toFixed(1), 'poin');
 // zigzag = osilasi setir (sudah dihaluskan) per satuan jarak; penalti per lap
 // = zig × ZIG_W × N. Makin kecil, makin mulus jalur mobil.
 const tailZig = tail.reduce((a, g) => a + g.slots.reduce(
