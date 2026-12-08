@@ -1,6 +1,7 @@
 // ───────────────────────────── render ─────────────────────────────
 // Semua gambar kanvas: latar rumput, aspal, garis start, checkpoint, mobil,
-// bekas ban, dan sparkline HUD. Baseline ini belum menggambar sensor.
+// bekas ban, dan sparkline HUD. Sensor sengaja tidak digambar: input otak
+// adalah angka abstrak (offset/heading/titik pandang), bukan sinar fisik.
 (function (RA) {
 "use strict";
 

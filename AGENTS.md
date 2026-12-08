@@ -10,11 +10,12 @@ build step, dependency, atau test framework. Aplikasi dipecah per tanggung jawab
 folder `js/`, tetapi semuanya tetap **classic script** (`<script src>`, bukan ES module)
 supaya halaman tetap bisa dibuka langsung dengan double-click `index.html`.
 
-**Status sekarang: baseline titik nol.** Semua sensor, reward, dan punishment sudah
-dihapus. Otak tidak menerima input (`NIN = 0`), sehingga hanya bisa memegang gas/setir
-konstan. Seleksi memakai **jarak tempuh saja**. Checkpoint/lap tetap dicatat untuk HUD
-dan pemicu fase juara, tetapi tidak memberi poin. Sensor akan ditambahkan kembali satu
-per satu; ukur dampaknya dengan `tools/headless.js` setiap kali satu sensor masuk.
+**Status sekarang: sensor dasar sudah masuk (NIN = 3, NW = 74).** Otak membaca
+simpangan dari garis tengah, selisih arah mobil vs trek, dan kecepatan. Reward/penalti
+tetap tidak ada: seleksi memakai **jarak tempuh saja**. Checkpoint/lap dicatat untuk HUD
+dan pemicu fase juara, tetapi tidak memberi poin. Detail rumus, normalisasi, dan hasil
+ablasi ada di [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md); ukur dampak setiap
+perubahan sensor dengan `tools/headless.js` (≥20 seed).
 
 `track-from-svg.py` hanya alat bantu offline untuk mengubah gambar SVG sirkuit menjadi
 daftar koordinat.
@@ -25,7 +26,7 @@ daftar koordinat.
 - `python -m http.server 8000` lalu buka `http://127.0.0.1:8000/`.
 
 Tidak perlu instalasi apa pun. Progres latihan disimpan di `localStorage`
-(key `racing-ai-brain-v9`: populasi berikutnya, otak juara, dan elit tiap slot);
+(key `racing-ai-brain-v10`: populasi berikutnya, otak juara, dan elit tiap slot);
 tombol **Reset** menghapusnya.
 
 ## Struktur file
@@ -34,18 +35,20 @@ tombol **Reset** menghapusnya.
 |---|---|
 | `index.html` | Markup HUD/kontrol/teks penjelasan + urutan `<script>`. Tidak ada logika. |
 | `css/style.css` | Seluruh style halaman. |
-| `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, topologi otak, fisika, populasi, evolusi, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
+| `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, `SENSOR_SPEC`/`ACTIVE_SENSORS`/`SENSOR_TUNE`, topologi otak, fisika, populasi, evolusi, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
 | `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `LEN`/`PT_PX`, `CP`, `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
+| `js/sensors.js` | `RA.Sensors.read(car)` → vektor input otak. Katalog `IMPL` (offset, heading, speed, lookNear) + validasi spec↔implementasi. **Tidak mengubah state.** |
 | `js/brain.js` | MLP `NIN→NHID→NOUT`: `random`, `forward`, `mutate`, `crossover`. |
-| `js/car.js` | Fisika mobil (bicycle model + friction circle), bekas ban, deteksi keluar aspal. **Belum ada sensor.** |
+| `js/car.js` | Fisika mobil (bicycle model + friction circle), bekas ban, deteksi keluar aspal. Memanggil `RA.Sensors.read` lalu `RA.Brain.forward`. |
 | `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, progres/rekor, `stepCar`, `simStep`, `evolve` (juara + elit slot), reset rekor. **Fitness = jarak.** |
 | `js/storage.js` | Serialisasi populasi + juara + elit slot + rekor ke `localStorage` (`save`, `load`, `applySaved`, `clear`, `updateNote`). |
-| `js/render.js` | Semua gambar kanvas + sparkline: `init`, `render`, `skid`, `clearMarks`, `spark`. **Belum menggambar sensor.** |
+| `js/render.js` | Semua gambar kanvas + sparkline: `init`, `render`, `skid`, `clearMarks`, `spark`. Sensor tidak digambar (input abstrak, bukan sinar). |
 | `js/main.js` | Render loop, kartu HUD **per mobil**, tombol kontrol (termasuk kecepatan 1–100×), bootstrap (muat otak tersimpan / mulai baru). |
 | `tools/headless.js` | Alat bantu Node: jalankan ratusan generasi tanpa browser (stub DOM/canvas) untuk mengukur evolusi. |
 | `track-from-svg.py` | Offline: parse path SVG → resample → relax → tulis `track_data.json`. **Tidak** dipakai saat runtime. |
 | `track_data.json` | Artefak sementara dari script Python (tidak ada di repo sampai script dijalankan). Tidak dibaca oleh aplikasi. |
 | `design/hud-redesign.html` | Mockup statis layout HUD per mobil (referensi desain, tidak dimuat aplikasi). |
+| `docs/AI-ARCHITECTURE.md` | Arsitektur AI: alur data, rumus & normalisasi sensor, tabel ablasi, cara menambah sensor, hasil negatif. |
 
 ## Arsitektur modul
 
@@ -63,17 +66,20 @@ RA.NamaModul = { /* API publik */ };
 Dependensi (urutan load di `index.html` **wajib** seperti ini):
 
 ```
-config ─→ track ─→ brain ─→ car ─→ sim ─→ storage
-                    ↑        │      │        │
-                    └────────┴──────┴────────┴──→ render (butuh Sim.state)
-                                                        │
-                                                      main (merangkai semua)
+config ─→ track ─→ sensors ─→ brain ─→ car ─→ sim ─→ storage
+                     ↑                  │       │        │
+                     └──────────────────┴───────┴────────┴──→ render (butuh Sim.state)
+                                                                   │
+                                                                 main (merangkai semua)
 ```
 
 - `config.js` tidak boleh bergantung pada modul lain.
 - `track.js` hanya bergantung pada `RA.CFG`.
-- `car.js` memakai `RA.Track.isTrack`, `RA.Brain.forward`, dan `RA.Car.onSkid`
-  (diisi `main.js` dengan `RA.Render.skid`) — jadi `car.js` tidak mengimpor render.
+- `sensors.js` bergantung pada `RA.CFG` (spec/tuning) dan `RA.Track` (`cl`, `N`).
+  Tidak boleh mengubah state mobil; hanya membaca.
+- `car.js` memakai `RA.Track.isTrack`, `RA.Sensors.read`, `RA.Brain.forward`, dan
+  `RA.Car.onSkid` (diisi `main.js` dengan `RA.Render.skid`) — jadi `car.js` tidak
+  mengimpor render.
 - `sim.js` memanggil `RA.Car.step`, dan `RA.Storage.save()` setiap 5 generasi
   (dipanggil saat runtime, bukan saat load, jadi urutan `sim` sebelum `storage` aman).
 - `render.js` membaca `RA.Sim.state`, `RA.Track`, `RA.CFG`.
@@ -131,16 +137,29 @@ sinkron.
 4. Sesuaikan `TX, TY` di script jika SVG-nya beda (transform grup hardcoded), dan pastikan
    script hanya mengambil `<path d="...">` pertama.
 
-### Otak & checkpoint
-- Topologi ada di `js/config.js`: **0→12→2** (`NIN/NHID/NOUT/NW`), `NW = 38`.
+### Otak, sensor & checkpoint
+- Topologi ada di `js/config.js`: **3→12→2** (`NIN/NHID/NOUT/NW`), `NW = 74`.
   Layout bobot di `forward()` (`js/brain.js`) harus cocok dengan
   `NW = NIN*NHID + NHID + NHID*NOUT + NOUT`.
-- `NIN = 0`: belum ada sensor. `forward` tetap aman (loop input dilewati) dan
-  `car.js` memanggilnya dengan `Float32Array(0)`. Efeknya, perintah gas/setir konstan
-  sepanjang episode; evolusi hanya menyetel bias/keluaran.
-- Saat menambah satu sensor: naikkan `NIN`, isi nilai input di `js/car.js`
-  (`sense()` perlu dibuat lagi), lalu **bump `SAVE_KEY`** karena panjang/arti bobot
-  berubah. Ukur `tools/headless.js` di ≥5 seed sebelum dan sesudahnya.
+- **`NIN` dihitung, jangan ditulis manual.** `SENSOR_SPEC` di `js/config.js` adalah
+  katalog sensor (`{ id, n, on }`); `ACTIVE_SENSORS` menyaring yang `on`, dan `NIN =
+  Σ n`. Urutan entri = urutan input. `js/sensors.js` memvalidasi spec ↔ implementasi
+  saat load dan melempar error bila tidak cocok.
+- Sensor aktif: `offset` (simpangan lateral), `heading` (selisih arah vs trek),
+  `speed` (kecepatan ternormalisasi). `lookNear` (titik pandang 14 titik di depan)
+  tersedia tapi **mati** karena 20 seed × 300 gen: 3 sensor = 20/20 seed lap,
+  +lookNear = 15/20 (lebih cepat saat berhasil, lebih rapuh). Rumus dan tabel ablasi
+  lengkap di `docs/AI-ARCHITECTURE.md`.
+- Menambah sensor: (1) entri `SENSOR_SPEC`, (2) implementasi `{ n, read }` di
+  `IMPL` (`js/sensors.js`), (3) normalisasi ke ±1 di dalam sensor, (4) **bump
+  `SAVE_KEY`**, (5) ukur **≥20 seed × 300 gen** sebelum `on: true`. Sensor yang tidak
+  menang → `on: false` + catat hasilnya di docs. Jangan menambah input yang
+  berkorelasi hanya karena "terdengar berguna"; ada 4 evaluasi/generasi.
+- `RA.Sensors.read(car)` memakai satu buffer yang dipakai ulang. `car.js` hanya
+  memanggil `RA.Brain.forward(car.brain, RA.Sensors.read(car))`; jangan menghitung
+  sensor di `car.js` atau menyimpan referensi buffer.
+- Sensor tidak digambar di kanvas. Input adalah angka abstrak (offset/heading/titik
+  pandang), bukan sinar; menambah indikator sensor akan menyesatkan.
 - `NOUT = 2`: `out[0]` = gas/rem **bertanda** (+ gas, − rem), `out[1]` = setir. Jangan
   kembali ke dua output gas/rem terpisah — waktu keduanya sekitar nol hasilnya saling
   meniadakan dan hampir semua otak acak hanya diam di tempat.
@@ -227,9 +246,9 @@ sinkron.
   `champ`, `champFit`, `champSlot`, `champStarted`.
 - **Bobot disimpan presisi penuh (`Array.from(b)`), jangan dibulatkan.** Selisih kecil
   akibat `toFixed` cukup untuk membalik perilaku otak setelah reload.
-- `SAVE_KEY` sekarang `racing-ai-brain-v9` (sensor/reward/penalti dihapus). Naikkan
-  ketika topologi atau skala fitness berubah. `load()` juga menolak otak dengan panjang
-  `NW` berbeda dan format `brains` harus berisi `POP` array.
+- `SAVE_KEY` sekarang `racing-ai-brain-v10` (sensor aktif, NW = 74). Naikkan
+  setiap kali `NIN`/topologi atau skala fitness berubah. `load()` juga menolak otak
+  dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
 
 ### UI & render
 - Bahasa antarmuka **Indonesia**. Jika mengubah aturan, perbarui juga teks blok `.reward`
@@ -261,7 +280,8 @@ Tidak ada test otomatis. Setelah perubahan:
    console dan semua `<script>` termuat berurutan (`RA.CFG` … `RA.Sim.state` ada).
 2. Cek mobil bergerak (start ±42 km/j), HUD (generasi, lap rekor, lap sekarang, lap
    terakhir, sektor, hidup, km/j) terisi, dan tidak ada tombol/indikator sensor.
-   Pastikan mobil tidak bisa mundur walau direm.
+   Pastikan mobil tidak bisa mundur walau direm. Di `100×`, dalam beberapa puluh
+   generasi minimal satu mobil harus menyelesaikan lap (default 3 sensor: 20/20 seed).
 3. Tekan `25×` (dan `100×`) lalu `Pause`, `Reset`. Pastikan bekas ban hilang saat
    generasi baru.
 4. Biarkan sampai generasi ≥ 5, lalu reload halaman untuk memastikan `localStorage`
@@ -269,10 +289,10 @@ Tidak ada test otomatis. Setelah perubahan:
    generasi 1.
 5. Untuk perubahan trek: pastikan mobil start menghadap arah balap dan tidak langsung mati.
 
-Untuk perubahan evolusi/fisika, ukur dulu tanpa browser:
+Untuk perubahan evolusi/fisika/sensor, ukur dulu tanpa browser:
 
 ```
-node tools/headless.js 200 1     # generasi, seed
+node tools/headless.js 300 1     # generasi, seed
 ```
 
 Harness memuat `js/*.js` dengan stub DOM/canvas (grid occupancy dihitung ulang dari
@@ -280,14 +300,16 @@ jarak ke polyline), lalu mencetak jarak terbaik, generasi lap pertama, jumlah ge
 yang punya lap, jumlah generasi dengan keempat mobil lap, `slotBest`, waktu/km/j lap
 tercepat, rata-rata tampilan 25 generasi terakhir, dan lap per mobil.
 
-**Baseline NIN = 0 tidak akan bisa lap**: perintah gas/setir konstan tidak cukup untuk
-mengikuti tikungan. Pada 5 seed × 100–200 generasi, jarak terbaik ~0,15–0,22 lap dan
-tidak ada lap. Angka ini adalah titik nol, bukan target. Sensor harus ditambahkan
-kembali agar mobil bisa menyusuri trek.
+**Hasil default sekarang (3 sensor, 20 seed × 300 gen): 20/20 seed bisa lap**,
+rata-rata jarak terbaik 1,75 lap, kecepatan lap 25 gen terakhir ±88–107 km/j.
+Baseline tanpa sensor (0/20 seed lap) hanya untuk pembanding eksperimen:
+`SENSORS=none node tools/headless.js 300 1`.
 
-Override eksperimen lewat env: `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `MIGRATE`,
-`XOVER`, `IMMIGRANT`, `RESTART_GENS`, `RESTART_N`, `MAX_STEPS`, `START_V`, `NHID`,
-`NIN`, `POP`, `TRACK_W`, `MU_G`. `TRACE=<gen>` mencetak hasil tiap mobil per generasi.
+Override eksperimen lewat env: `SENSORS` (mis. `offset,heading` atau
+`offset,heading,speed,lookNear`), `LOOK_NEAR`, `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`,
+`MIGRATE`, `XOVER`, `IMMIGRANT`, `RESTART_GENS`, `RESTART_N`, `MAX_STEPS`, `START_V`,
+`NHID`, `POP`, `TRACK_W`, `MU_G`. `TRACE=<gen>` mencetak hasil tiap mobil per generasi.
+`SENSORS` menghitung ulang `NIN`/`NW`; jangan mengganti `NIN` langsung.
 
 ## Jebakan yang diketahui
 
@@ -310,7 +332,19 @@ Override eksperimen lewat env: `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `MIGRATE`,
   daripada mobil yang maju lalu keluar aspal.
 - **Jangan memberi mobil sensor lawan** atau pratinjau trek tanpa mengukur ulang. Di
   versi sebelumnya input tambahan itu terbukti merusak pembelajaran; ukur 20 seed ×
-  400 generasi sebelum menjadikannya default.
+  300–400 generasi sebelum menjadikannya default.
+- **Lookahead jauh sudah diuji dan ditolak.** Menambah titik pandang 20–38 titik di
+  depan (baik sendirian maupun bersama lookahead dekat) membuat 4/5 seed macet di
+  hairpin pertama (±0,39 lap). Satu lookahead pun belum terbukti lebih baik dari
+  tanpa lookahead (15/20 vs 20/20 seed lap). Jangan menaikkan jumlah input tanpa
+  tabel ablasi baru di `docs/AI-ARCHITECTURE.md`.
+- **`NIN` adalah turunan, bukan angka bebas.** Mengubah `SENSOR_SPEC`/`ACTIVE_SENSORS`
+  tanpa bump `SAVE_KEY` akan membuat `Storage.load()` menolak save lama (bentuk bobot
+  beda) atau, lebih buruk, memuat bobot dengan arti yang salah.
+- **Buffer `RA.Sensors.read` dipakai ulang.** Jangan menyimpannya untuk dipakai di
+  langkah berikutnya atau di mobil lain; `Brain.forward` harus membacanya seketika.
+- **Jangan menambahkan sensor yang menghitung state sendiri di `car.js`.** Semua input
+  harus lewat `js/sensors.js` agar urutan dan normalisasinya satu pintu.
 - **Jangan mengubah `SIGMAS`/`SIGMAS_AFTER`/`SIGMAS_ADAPT`/`MUT_RATE` tanpa menguji
   `tools/headless.js` banyak seed.**
 - **Jangan memindahkan juara ke slot lain tanpa evaluasi.** `champSlot` disimpan justru

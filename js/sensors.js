@@ -1,0 +1,126 @@
+// ───────────────────────────── sensor (input otak) ─────────────────────────────
+// Mengubah keadaan mobil + geometri trek menjadi vektor input otak.
+//
+// Kontrak modul:
+//   RA.Sensors.read(car) → Float32Array(NIN)
+//   - tidak mengubah state mobil; hanya membaca x/y/psi/spd/idx dan cl[].
+//   - buffer hasil DIPAKAI ULANG tiap langkah (Brain.forward membacanya
+//     seketika), jadi jangan menyimpan referensinya.
+//   - urutan nilai = urutan entri RA.CFG.ACTIVE_SENSORS (turunan SENSOR_SPEC).
+//     Modul menolak jalan kalau daftar itu tidak cocok dengan implementasi.
+//
+// Menambah sensor: (1) entri baru di SENSOR_SPEC (js/config.js),
+// (2) implementasi ber-id sama di IMPL, (3) bump SAVE_KEY, (4) ukur headless.
+(function (RA) {
+"use strict";
+
+const { ACTIVE_SENSORS, SENSOR_TUNE, NIN, TRACK_W, V_REF, ANG_NORM } = RA.CFG;
+const { cl, N } = RA.Track;
+const { clamp } = RA.util;
+
+const HALF_W = TRACK_W / 2;
+const TAN = SENSOR_TUNE.tangent;
+
+// Satu buffer: Sim.simStep memproses mobil bergantian dan Brain.forward
+// langsung menyalin nilainya, jadi tidak ada mobil yang membaca milik mobil lain.
+const buf = new Float32Array(NIN);
+
+// data geometri yang sama untuk semua sensor pada satu langkah
+const ctx = { tx: 0, ty: 0, hx: 0, hy: 0 };
+
+// arah trek lokal di index i. Beda tengah ±TAN titik dipakai supaya arahnya
+// stabil (satu segmen saja terlalu sensitif terhadap noise grid).
+function trackDir(i) {
+  const a = cl[(i - TAN + N) % N], b = cl[(i + TAN) % N];
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const m = Math.hypot(dx, dy) || 1;
+  ctx.tx = dx / m;
+  ctx.ty = dy / m;
+}
+
+// Sudut bertanda dari vektor acuan (rx,ry) ke target (vx,vy), dipetakan ke
+// [-1,1]. Positif = target di kanan arah acuan pada layar (sumbu y ke bawah).
+function bearing(rx, ry, vx, vy) {
+  const cross = rx * vy - ry * vx;
+  const dot = rx * vx + ry * vy;
+  return clamp(Math.atan2(cross, dot) / ANG_NORM, -1, 1);
+}
+
+// arah titik garis tengah `ahead` titik di depan, relatif hidung mobil.
+// Ini sinyal pure-pursuit: 0 = titik target lurus di depan.
+function lookBearing(car, ahead) {
+  const p = cl[(car.idx + ahead) % N];
+  return bearing(ctx.hx, ctx.hy, p.x - car.x, p.y - car.y);
+}
+
+const IMPL = {
+  // Simpangan lateral dari garis tengah; ±1 = menyentuh tepi aspal.
+  offset: {
+    n: 1,
+    read(c, car, out, o) {
+      const p = cl[car.idx];
+      const dx = car.x - p.x, dy = car.y - p.y;
+      out[o] = clamp((c.tx * dy - c.ty * dx) / HALF_W, -1, 1);
+    }
+  },
+
+  // Selisih arah hidung mobil vs arah trek; 0 = sejajar.
+  heading: {
+    n: 1,
+    read(c, car, out, o) {
+      out[o] = bearing(c.tx, c.ty, c.hx, c.hy);
+    }
+  },
+
+  // Kecepatan terhadap kecepatan puncak; 1 = ±360 km/j.
+  speed: {
+    n: 1,
+    read(c, car, out, o) {
+      out[o] = clamp(car.spd / V_REF, 0, 1);
+    }
+  },
+
+  // Antisipasi: arah titik trek ~14 titik di depan, relatif hidung mobil.
+  lookNear: {
+    n: 1,
+    read(c, car, out, o) {
+      out[o] = lookBearing(car, SENSOR_TUNE.lookNear);
+    }
+  }
+};
+
+// Cocokkan sensor aktif ↔ IMPL sekarang juga, jangan tunggu perilaku aneh di
+// tengah balapan. Kesalahan di sini berarti konfigurasi, bukan fisika.
+const layout = ACTIVE_SENSORS.map(spec => {
+  const impl = IMPL[spec.id];
+  if (!impl) {
+    throw new Error('RA.Sensors: sensor "' + spec.id + '" tidak punya implementasi');
+  }
+  if (impl.n !== spec.n) {
+    throw new Error('RA.Sensors: sensor "' + spec.id + '" menghasilkan ' + impl.n +
+                    ' nilai, SENSOR_SPEC menulis ' + spec.n);
+  }
+  return spec;
+});
+const total = layout.reduce((sum, s) => sum + s.n, 0);
+if (total !== NIN) {
+  throw new Error('RA.Sensors: total nilai sensor ' + total + ' ≠ NIN ' + NIN);
+}
+
+function read(car) {
+  trackDir(car.idx | 0);
+  ctx.hx = Math.cos(car.psi);
+  ctx.hy = Math.sin(car.psi);
+
+  let o = 0;
+  for (let k = 0; k < layout.length; k++) {
+    const s = IMPL[layout[k].id];
+    s.read(ctx, car, buf, o);
+    o += s.n;
+  }
+  return buf;
+}
+
+RA.Sensors = { read, NIN, layout, buffer: buf };
+
+})(window.RA = window.RA || {});

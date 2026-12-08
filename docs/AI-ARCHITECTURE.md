@@ -1,0 +1,221 @@
+# Arsitektur AI
+
+Dokumen ini menjelaskan bagaimana keempat mobil "melihat" trek, mengambil
+keputusan, dan bagaimana keputusan itu diseleksi dari generasi ke generasi.
+Semua angka sumber ada di `js/config.js`; dokumen ini menjelaskan **mengapa**
+angkanya begitu dan **cara mengubahnya dengan aman**.
+
+Ringkas: **sensor → MLP 3→12→2 → gas/setir → fisika → jarak tempuh → evolusi.**
+Tidak ada reward, penalti, atau pratinjau trek. Satu-satunya sinyal seleksi
+adalah jarak tempuh sepanjang garis tengah.
+
+## Alur data
+
+```
+                   ┌──────────────────────────────────────────────┐
+                   │              RA.Sensors.read(car)            │
+                   │  offset · heading · speed · [lookNear]       │
+                   └───────────────────┬──────────────────────────┘
+                                       │ Float32Array(NIN), [-1..1]
+                                       ▼
+                   ┌──────────────────────────────────────────────┐
+                   │        RA.Brain.forward(brain, x)            │
+                   │        3 → 12 tanh → 2 tanh                  │
+                   └───────────────────┬──────────────────────────┘
+                                       │ out[0], out[1]
+                                       ▼
+   out[0] ≥ 0 → gas              RA.Car.step(car)             out[1] → setir
+   out[0] < 0 → rem        (bicycle model + friction circle)   (±maxSteer)
+                                       │
+                                       ▼
+                     posisi, kecepatan, slip, keluar aspal?
+                                       │
+                                       ▼
+              RA.Sim.stepCar: nearestIdx → dist, checkpoint, lap
+                                       │
+                                       ▼
+        gen selesai → RA.Sim.evolve: fitness = dist → populasi berikutnya
+```
+
+Pemisahan tanggung jawab:
+
+| Modul | Tahu apa | Tidak tahu |
+|---|---|---|
+| `js/config.js` | semua angka, `SENSOR_SPEC`, topologi | cara menghitung sensor |
+| `js/sensors.js` | geometri trek + rumus sensor | fisika, otak, evolusi |
+| `js/brain.js` | bobot MLP | sensor, mobil |
+| `js/car.js` | fisika, aktuator | sensor mana yang aktif |
+| `js/sim.js` | progres, checkpoint, seleksi | sensor, gambar |
+
+`car.js` hanya memanggil `RA.Brain.forward(car.brain, RA.Sensors.read(car))`.
+Menambah sensor tidak menyentuh fisika.
+
+## Sensor
+
+### Kontrak
+
+```js
+RA.Sensors.read(car) → Float32Array(NIN)
+```
+
+- Murni membaca `car.x`, `car.y`, `car.psi`, `car.spd`, `car.idx` dan `cl[]`.
+  Tidak pernah mengubah state.
+- Buffer hasil **dipakai ulang** setiap langkah. `Brain.forward` membacanya
+  seketika, jadi jangan menyimpan referensinya.
+- Urutan nilai = urutan `ACTIVE_SENSORS` (turunan `SENSOR_SPEC` yang `on: true`).
+- Saat load, modul mencocokkan spec dengan implementasi dan melempar error bila
+  ada id tanpa implementasi, jumlah nilai berbeda, atau total ≠ `NIN`.
+
+### Katalog
+
+| id | Aktif | Nilai | Arti | Rumus |
+|---|---|---|---|---|
+| `offset` | ✅ | 1 | simpangan lateral dari garis tengah | `cross(t, car−cl[i]) / (TRACK_W/2)` |
+| `heading` | ✅ | 1 | selisih arah hidung vs arah trek | `atan2(cross(t,h), dot(t,h)) / (π/2)` |
+| `speed` | ✅ | 1 | kecepatan / kecepatan puncak | `|v| / V_REF` |
+| `lookNear` | ⬜ opsional | 1 | arah titik trek 14 titik di depan | `atan2(cross(h,d), dot(h,d)) / (π/2)` |
+
+Keterangan:
+
+- `t` = arah trek lokal di `car.idx`, `h` = arah hidung mobil,
+  `d` = `cl[(idx + ahead) % N] − posisi mobil`.
+- Arah trek dihitung dari beda tengah `cl[i−3] … cl[i+3]`, bukan satu segmen,
+  supaya stabil terhadap noise grid.
+- `V_REF = 100 · PX_PER_M · DT` = kecepatan puncak F1 di skala ini (±360 km/j).
+- `ANG_NORM = π/2`: sudut 90° dipetakan ke 1. Cukup resolusi untuk sudut kecil
+  dan tidak pernah melampaui ±1.
+
+### Normalisasi & tanda
+
+Semua nilai berada di kira-kira `[-1, 1]`, kecuali `speed` di `[0, 1]`.
+Tanda mengikuti layar (sumbu y ke bawah): **positif = ke kanan arah balap**.
+`offset` dan `lookNear` memakai konvensi tanda yang sama, jadi setir positif
+selalu berarti "belok kanan" baik untuk koreksi posisi maupun target di depan.
+
+Input yang skalanya tidak seragam membuat mutasi kecil berperilaku sangat
+berbeda per bobot; karena itu semua sensor dinormalisasi di dalam modul, bukan
+di otak.
+
+### Hasil ablasi (20 seed × 300 generasi)
+
+Protokol: `node tools/headless.js 300 <seed>` dengan `SENSORS=<daftar>`.
+"Bisa lap" = minimal satu mobil menyelesaikan satu lap kapan pun selama 300
+generasi. Jarak dan kecepatan dirata-ratakan di 20 seed (seed gagal dihitung
+nol untuk kecepatan).
+
+| Sensor | Bisa lap | Rata-rata jarak terbaik | Catatan |
+|---|---|---|---|
+| tanpa sensor | 0/20 | 0,20 lap | baseline, tidak mungkin lap |
+| `offset` | 18/20 | 1,40 lap | sudah cukup untuk sebagian besar seed |
+| `offset,heading` | 17/20 | 1,44 lap | tidak lebih baik dari offset saja |
+| `offset,heading,speed` | **20/20** | **1,75 lap** | **default sekarang** |
+| + `lookNear` | 15/20 | 1,64 lap | lebih cepat saat berhasil (~110–143 km/j), tapi lebih rapuh |
+| + `lookNear,lookFar` | 1/5 | ≤0,43 lap | ditolak, lihat di bawah |
+
+Kesimpulan yang dipakai:
+
+1. `offset` adalah sensor paling penting: tanpa itu otak tidak punya sinyal
+   error sama sekali.
+2. `speed` bukan sekadar pelengkap: ia menaikkan keberhasilan dari 17/20 ke
+   20/20 dengan menstabilkan keputusan gas/rem.
+3. `heading` sendiri tidak menambah keberhasilan, tetapi murah dan memberi
+   informasi fase (mobil sedang berbelok atau lurus) yang dipakai bersama
+   `offset`; dipertahankan karena tidak merugikan di 20 seed.
+4. Setiap input tambahan harus membayar dirinya sendiri. Dengan hanya 4
+   evaluasi per generasi, satu dimensi yang berkorelasi lebih sering
+   memperlambat konvergensi daripada menambah kemampuan.
+
+## Otak
+
+MLP sederhana dengan bobot flat (`Float32Array`):
+
+```
+NIN → NHID (tanh) → NOUT (tanh)
+ 3  →  12          →  2
+NW = NIN·NHID + NHID + NHID·NOUT + NOUT = 3·12 + 12 + 24 + 2 = 74
+```
+
+- `out[0]` = gas/rem **bertanda** (`+` gas, `−` rem). Satu sinyal, bukan dua
+  output terpisah — dua output terpisah saling meniadakan dan membuat sebagian
+  besar otak acak diam di tempat.
+- `out[1]` = setir (`+` kanan, `−` kiri), diskalakan `maxSteer / (1 + .05·v²)`.
+- Bobot disimpan penuh (tanpa pembulatan) di `localStorage`.
+
+## Evolusi (ringkas)
+
+Dua fase, diimplementasikan di `js/sim.js`:
+
+1. **Penemuan** (belum ada lap): 4 garis independen, tiap garis menyimpan otak
+   terbaiknya sendiri; mutasi makin besar bila garis mandek; restart berkala
+   membuang garis terlemah.
+2. **Juara** (sudah ada lap): satu slot menjalankan otak juara tanpa mutasi di
+   slot asalnya; slot lain memakai elit slot atau juara dengan mutasi kecil;
+   generasi genap menjalankan elit apa adanya.
+
+Fitness = jarak tempuh (`car.dist`, satuan titik garis tengah; 1 lap ≈ `N`).
+Tidak ada bonus lap, penalti waktu, atau penalti keluar aspal.
+
+Detail aturan evolusi ada di `AGENTS.md`; dokumen ini tidak menduplikasinya.
+
+## Menambah sensor
+
+Checklist:
+
+1. Tambah entri di `SENSOR_SPEC` (`js/config.js`):
+   `{ id: 'nama', n: 1, on: true }`. Urutan entri menentukan urutan input.
+2. Implementasikan di `IMPL` (`js/sensors.js`) dengan bentuk
+   `{ n: 1, read(ctx, car, out, o) { out[o] = ...; } }`.
+   - Pakai `ctx.tx/ty` (arah trek), `ctx.hx/hy` (arah hidung), `bearing()`.
+   - Normalisasi ke `[-1, 1]` di dalam sensor, bukan di otak.
+   - Jangan mengubah state mobil.
+3. Bump `SAVE_KEY` (`js/config.js`) karena panjang bobot berubah.
+4. Ukur minimal 20 seed × 300 generasi, bandingkan dengan default sebelum
+   menjadikannya `on: true`. Sensor yang tidak menang → `on: false` dan
+   catat hasilnya di tabel ablasi.
+
+Contoh sensor baru (jarak ke dinding terdekat kiri/kanan) sengaja **tidak**
+disertakan karena belum diukur; menambahkannya tanpa data akan mengulang
+kesalahan `lookFar`.
+
+## Hasil negatif yang tercatat
+
+Jangan mengulang percobaan ini tanpa alasan baru:
+
+| Percobaan | Hasil |
+|---|---|
+| Lookahead jauh (20–38 titik) bersama lookahead dekat | 1/5 seed lap; 4/5 macet di hairpin idx ±118. Dua horizon memberi sinyal yang saling bertabrakan dan menambah dimensi. |
+| Dua lookahead tanpa `offset` | Tidak diuji; `offset` terbukti pondasi termurah. |
+| Sensor lawan / posisi mobil lain | Tidak relevan: tidak ada tabrakan, dan di versi sebelumnya input ini merusak pembelajaran. |
+| Lidar / raycast ke tepi aspal | Belum diuji di versi ini. Di trek selebar konstan dengan garis tengah diketahui, informasinya tumpang tindih dengan `offset`+`heading`; hanya berguna bila garis tengah dicabut agar otak bisa digeneralisasi. |
+| Posisi absolut `x,y` atau indeks checkpoint | Membocorkan jawaban dan overfit ke satu `TRACK_STR`. |
+| Penalti waktu / penalti keluar aspal | Membuat mobil yang diam lebih baik daripada mobil yang maju lalu keluar. |
+
+## Cara mengukur
+
+```bash
+node tools/headless.js 300 1
+SENSORS=offset,heading,speed,lookNear node tools/headless.js 300 1
+SENSORS=none node tools/headless.js 300 1        # baseline tanpa sensor
+LOOK_NEAR=11 node tools/headless.js 300 1        # ubah jarak pandang
+TRACE=250 node tools/headless.js 300 1           # hasil tiap mobil per generasi
+```
+
+Output yang dipakai untuk membandingkan: **jumlah seed yang bisa lap**,
+jarak terbaik, generasi lap pertama, dan kecepatan lap 25 generasi terakhir.
+Jangan menyimpulkan dari satu seed: varians antar-seed besar (lihat tabel
+ablasi).
+
+## Batasan yang diketahui
+
+- **Local optimum di hairpin** (idx ±118, sekitar 380,410): sebagian seed
+  berhenti di ±0,4 lap tanpa pernah menemukan cara melewatinya. Ini masalah
+  eksplorasi evolusi, bukan sensor; restart/sigma sudah diuji dan tidak
+  memperbaiki rata-rata.
+- **Tidak ada generalisasi trek.** Sensor memakai garis tengah (`cl`), jadi
+  otak terikat pada `TRACK_STR` ini. Mengganti sirkuit berarti mengukur ulang
+  dan menaikkan `SAVE_KEY`.
+- **`startSlot` memengaruhi hasil.** Otak yang bagus di satu slot belum tentu
+  bagus di slot lain karena posisi/lateral start berbeda; `champSlot` dan
+  `slotElite` menyimpan konteks itu.
+- **4 evaluasi per generasi** adalah batas keras. Semua keputusan arsitektur
+  (jumlah sensor, satu lookahead, NHID 12) mengikuti batas ini.

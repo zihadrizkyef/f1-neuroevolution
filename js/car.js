@@ -2,9 +2,8 @@
 // Satu mobil: otak → gaya ban (bicycle model + friction circle) → integrasi
 // posisi → bekas ban → deteksi keluar aspal.
 //
-// Baseline ini belum punya sensor: otak dipanggil dengan vektor input kosong,
-// jadi yang dihasilkan hanyalah perintah gas/setir konstan. Sensor akan
-// ditambahkan satu per satu saat dibangun kembali.
+// Input otak dihitung RA.Sensors.read(car) dari keadaan mobil + geometri trek;
+// modul ini tidak perlu tahu sensor apa saja yang aktif.
 (function (RA) {
 "use strict";
 
@@ -12,15 +11,12 @@ const { CAR_SCALE, PH } = RA.CFG;
 const { clamp } = RA.util;
 const { isTrack } = RA.Track;
 
-// vektor input kosong untuk otak tanpa sensor (NIN = 0)
-const NO_INPUT = new Float32Array(0);
-
 // sink gambar bekas ban; dipasang main.js → Render.skid
 const Car = { step, onSkid: null };
 RA.Car = Car;
 
 function step(car) {
-  const out = RA.Brain.forward(car.brain, NO_INPUT);
+  const out = RA.Brain.forward(car.brain, RA.Sensors.read(car));
 
   // out[0] bertanda: positif gas, negatif rem. Satu sinyal tidak bisa saling
   // meniadakan seperti dua output gas/rem terpisah.

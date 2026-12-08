@@ -1,8 +1,8 @@
 // ───────────────────────────── otak ─────────────────────────────
 // MLP sederhana (NIN→12→2) dengan bobot flat. Layout bobot harus konsisten
 // dengan NW = NIN*NHID + NHID + NHID*NOUT + NOUT.
-// Baseline sekarang NIN = 0: tanpa input, keluaran hanya ditentukan bias dan
-// bobot keluaran. `forward` tetap aman untuk NIN = 0 (loop input dilewati).
+// NIN berasal dari SENSOR_SPEC (js/config.js) dan diisi RA.Sensors.read(car).
+// `forward` tetap aman untuk NIN = 0 (loop input dilewati).
 (function (RA) {
 "use strict";
 

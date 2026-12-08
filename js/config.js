@@ -2,9 +2,10 @@
 // Semua angka "tuning" dikumpulkan di sini supaya modul lain tidak menyimpan
 // konstanta sendiri. Dimuat paling awal.
 //
-// BASELINE TITIK NOL: belum ada sensor, reward, maupun punishment. Otak tidak
-// menerima input (NIN = 0) sehingga hanya bisa memegang gas/setir konstan, dan
-// seleksi memakai jarak tempuh saja. Sensor akan ditambahkan satu per satu.
+// SENSOR: daftar input otak hidup di SENSOR_SPEC (di bawah). `NIN` dihitung
+// dari daftar itu, bukan ditulis manual, sehingga jumlah input dan implementasi
+// di js/sensors.js tidak mungkin berbeda. Belum ada reward/punishment:
+// seleksi tetap memakai jarak tempuh saja.
 (function (RA) {
 "use strict";
 
@@ -31,15 +32,9 @@ const TRACK_STR = "305.3,266.3 314.2,269.9 323,273.6 331.7,277.2 340.5,280.9 349
 // dibayarkan saat melewatinya.
 const N_CP = 12;                          // jumlah checkpoint per lap (termasuk start/finish)
 
-// ── otak: MLP 0→12→2 ──
-// NIN = 0: belum ada sensor sama sekali. Otak hanya punya bias dan bobot
-// keluaran, jadi perintah gas/setir konstan sepanjang episode. Sensor akan
-// ditambahkan satu per satu; ketika itu terjadi NIN/NW berubah dan SAVE_KEY
-// wajib di-bump.
-// Out[0] = gas/rem bertanda (+ gas, − rem), out[1] = setir.
-const NIN = 0, NHID = 12, NOUT = 2;
-// 0*12 + 12 + 12*2 + 2 = 38 bobot
-const NW = NIN * NHID + NHID + NHID * NOUT + NOUT;
+// ── otak ──
+// Topologi dan jumlah input ada di blok "otak" setelah fisika, karena
+// normalisasi kecepatan butuh PX_PER_M/DT.
 
 // ── fisika kendaraan ──
 // Spesifikasi mengikuti F1 (massa 800 kg, 0-100 km/j 2,4 s, top 360 km/j, rem 5 g,
@@ -64,6 +59,47 @@ const PH = {
   maxSteer: 0.42                          // sudut setir maks (rad)
 };
 
+// ── sensor (input otak) ──
+// SENSOR_SPEC adalah katalog sensor: urutan entri = urutan nilai di vektor
+// input, dan entri dengan `on: true` yang dikirim ke otak. Setiap entri wajib
+// punya implementasi ber-id sama di js/sensors.js; modul itu menolak jalan
+// kalau jumlah nilainya tidak cocok. Menambah sensor = tambah entri di sini +
+// implementasinya, lalu bump SAVE_KEY (bentuk bobot berubah).
+//
+// Semua nilai dinormalisasi ke kira-kira [-1, 1]. Tanda mengikuti layar
+// (sumbu y ke bawah): positif = ke kanan arah balap.
+//
+// Kenapa lookNear mati: 20 seed × 300 gen menunjukkan 3 sensor = 20/20 seed
+// bisa lap (rata-rata 1,75 lap), sedangkan menambah lookNear jadi 15/20
+// (rata-rata 1,64 lap) walau lap tercepatnya naik ~110→~120 km/j. Dengan hanya
+// 4 evaluasi/generasi, satu input tambahan menambah risiko macet di hairpin
+// tanpa memperbaiki rata-rata. Nyalakan lewat SENSORS=... kalau menguji ulang.
+const SENSOR_SPEC = [
+  { id: 'offset',   n: 1, on: true },   // simpangan lateral dari garis tengah
+  { id: 'heading',  n: 1, on: true },   // selisih arah mobil vs arah trek
+  { id: 'speed',    n: 1, on: true },   // kecepatan / kecepatan puncak
+  { id: 'lookNear', n: 1, on: false }   // arah titik trek di depan (uji: tidak stabil)
+];
+
+const ACTIVE_SENSORS = SENSOR_SPEC.filter(s => s.on);
+
+const SENSOR_TUNE = {
+  lookNear: 14,             // jarak pandang (titik garis tengah, ≈14 × 9,5 px)
+  tangent: 3                // setengah jendela titik untuk arah trek lokal
+};
+
+const V_REF = 100 * PX_PER_M * DT;   // kecepatan puncak ≈ 360 km/j (normalisasi)
+const ANG_NORM = Math.PI / 2;        // sudut → [-1,1]; 90° dipetakan ke 1
+
+// ── otak: MLP 3→12→2 ──
+// NIN dihitung dari sensor aktif, jangan ditulis manual: jumlah input otak
+// harus selalu sama dengan jumlah nilai sensor yang diisi js/sensors.js.
+// Out[0] = gas/rem bertanda (+ gas, − rem), out[1] = setir.
+const NIN = ACTIVE_SENSORS.reduce((sum, s) => sum + s.n, 0);
+const NHID = 12, NOUT = 2;
+// 3*12 + 12 + 12*2 + 2 = 74 bobot
+const NW = NIN * NHID + NHID + NHID * NOUT + NOUT;
+
 // ── populasi ──
 const POP = 4;
 const MAX_STEPS = 5200;
@@ -86,14 +122,15 @@ const IMMIGRANT = .05;                     // peluang slot penjelajah diisi otak
 const RESTART_GENS = 80;
 const RESTART_N = 2;
 
-// v9: semua sensor, reward, dan punishment dihapus (baseline baru NIN = 0,
-// fitness = jarak). Format bobot berubah total, jadi save lama tidak dimuat.
-const SAVE_KEY = 'racing-ai-brain-v9';
+// v10: sensor dikembalikan sebagai modul terpisah (3 sensor aktif → NW = 74).
+// Bentuk bobot berubah, jadi save v9 tidak dimuat.
+const SAVE_KEY = 'racing-ai-brain-v10';
 
 RA.CFG = {
   W, H,
   TRACK_W, CELL, GW, GH, TRACK_STR,
   N_CP,
+  SENSOR_SPEC, ACTIVE_SENSORS, SENSOR_TUNE, V_REF, ANG_NORM,
   NIN, NHID, NOUT, NW,
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES,

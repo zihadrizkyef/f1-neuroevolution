@@ -57,7 +57,7 @@
     <div class="reward">
       <h2>Aturan saat ini</h2>
       <ul>
-        <li><b>Belum ada sensor.</b> Otak tidak menerima input apa pun, jadi hanya bisa memegang gas/setir konstan. Sensor akan ditambahkan satu per satu.</li>
+        <li><b>Tiga sensor.</b> Otak membaca simpangan dari garis tengah, selisih arah mobil vs arah trek, dan kecepatan. Semua dinormalisasi ke −1…1. Sensor titik pandang di depan sudah diuji tapi masih opsional (belum stabil); detail dan hasil ukurnya di <code>docs/AI-ARCHITECTURE.md</code>.</li>
         <li><b>Belum ada reward dan punishment.</b> Checkpoint dan lap hanya dicatat sebagai statistik (rekor HUD); tidak ada poin yang dibayarkan.</li>
         <li><b>Seleksi = jarak tempuh.</b> Tiap generasi, otak yang menempuh jarak terjauh sepanjang garis tengah yang dipertahankan.</li>
         <li><b>Keluar aspal = mobil berhenti.</b> Bukan penalti poin — episode mobil itu berakhir, jadi tetap ada dorongan untuk bertahan di trek.</li>
@@ -68,9 +68,10 @@
   <div class="save" id="saveNote"></div>
 </div>
 
-<!-- Urutan load penting: konfigurasi → trek → otak → mobil → simulasi → storage → render → main -->
+<!-- Urutan load penting: konfigurasi → trek → sensor → otak → mobil → simulasi → storage → render → main -->
 <script src="js/config.js"></script>
 <script src="js/track.js"></script>
+<script src="js/sensors.js"></script>
 <script src="js/brain.js"></script>
 <script src="js/car.js"></script>
 <script src="js/sim.js"></script>

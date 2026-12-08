@@ -114,14 +114,21 @@ if (process.env.NHID) {
   C.NHID = Number(process.env.NHID);
   C.NW = C.NIN * C.NHID + C.NHID + C.NHID * C.NOUT + C.NOUT;
 }
-// NIN bisa dinaikkan saat sensor mulai ditambahkan kembali.
-if (process.env.NIN) {
+// Pilih sensor aktif (urutan mengikuti SENSOR_SPEC), mis. SENSORS=offset,heading
+// atau SENSORS=offset,heading,speed,lookNear untuk menguji sensor opsional.
+// NIN/NW dihitung ulang supaya bobot tetap konsisten.
+if (process.env.SENSORS) {
   const C = global.RA.CFG;
-  C.NIN = Number(process.env.NIN);
+  const pick = process.env.SENSORS.split(',').map(s => s.trim()).filter(Boolean);
+  C.SENSOR_SPEC.forEach(s => { s.on = pick.includes(s.id); });
+  C.ACTIVE_SENSORS = C.SENSOR_SPEC.filter(s => s.on);
+  C.NIN = C.ACTIVE_SENSORS.reduce((sum, s) => sum + s.n, 0);
   C.NW = C.NIN * C.NHID + C.NHID + C.NHID * C.NOUT + C.NOUT;
 }
+// Jarak pandang lookahead (titik garis tengah)
+if (process.env.LOOK_NEAR) global.RA.CFG.SENSOR_TUNE.lookNear = Number(process.env.LOOK_NEAR);
 
-for (const name of ['track', 'brain', 'car', 'sim', 'storage']) load(name);
+for (const name of ['track', 'sensors', 'brain', 'car', 'sim', 'storage']) load(name);
 
 const RA = global.RA;
 const { TRACK_W, CELL, GW, GH, POP, DT, KMH } = RA.CFG;
