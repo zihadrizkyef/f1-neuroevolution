@@ -101,8 +101,15 @@ function updateHud() {
     ui.bar.style.width = (secDone / (N_CP - 1) * 100).toFixed(1) + '%';
 
     ui.spd.textContent = Math.round(car.spd * KMH);
-    ui.status.textContent = car.alive ? 'Hidup'
-      : 'Keluar −' + Math.round(car.pen);
+    // penalti tampil sesaat di status: tabrakan (merah) dan terlalu lambat (kuning)
+    const hitOn = car.alive && car.hitFlash > 0;
+    const slowOn = car.alive && !hitOn && car.slowFlash > 0;
+    ui.card.classList.toggle('hit', hitOn);
+    ui.card.classList.toggle('slow', slowOn);
+    ui.status.textContent = !car.alive ? 'Keluar −' + Math.round(car.pen)
+      : hitOn ? 'Tabrak −' + Math.round(car.hitPts)
+      : slowOn ? 'Pelan −' + Math.round(car.slowPts)
+      : 'Hidup';
   });
 
   RA.Render.spark(S.hist);
@@ -112,6 +119,10 @@ function loop() {
   if (!paused) for (let s = 0; s < speed; s++) RA.Sim.simStep();
   for (let k = 0; k < N_CP; k++) if (S.cpFlash[k] > 0) S.cpFlash[k] -= 1;
   for (let i = 0; i < POP; i++) if (S.carLapFlash[i] > 0) S.carLapFlash[i] -= 1;
+  for (const c of S.cars) {
+    if (c.hitFlash > 0) c.hitFlash--;
+    if (c.slowFlash > 0) c.slowFlash--;
+  }
   if (S.lapFlash > 0) S.lapFlash -= 1;
   RA.Render.render(showSensors);
   if (++hudTick % 6 === 0) updateHud();

@@ -157,6 +157,30 @@ function drawCar(c, showSensors, leader) {
 
   ctx.translate(c.x, c.y);
 
+  // kilau benturan: cincin merah melebar sesaat setelah menabrak mobil lain
+  if (c.hitFlash > 0) {
+    const f = clamp(c.hitFlash / 30, 0, 1);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(248,113,113,' + (.7 * f) + ')';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10 + (1 - f) * 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // kilau "terlalu lambat": cincin kuning tipis saat hukuman lambat kena
+  if (c.slowFlash > 0) {
+    const f = clamp(c.slowFlash / 45, 0, 1);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(250,204,21,' + (.55 * f) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8 + (1 - f) * 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   if (showSensors && c.alive && c.sensors) {
     ctx.save();
     ctx.rotate(c.psi);

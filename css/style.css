@@ -85,6 +85,16 @@ button.on { background: #1d4ed8; border-color: #2563eb; color: #fff; }
   opacity: .85;
 }
 .car-card.lead { border-color: rgba(250,204,21,.42); }
+.car-card.hit { border-color: rgba(248,113,113,.8); box-shadow: 0 0 18px rgba(248,113,113,.18); }
+.car-card.hit .car-status {
+  color: var(--danger); background: rgba(248,113,113,.12);
+  border-color: rgba(248,113,113,.4);
+}
+.car-card.slow { border-color: rgba(250,204,21,.55); }
+.car-card.slow .car-status {
+  color: var(--warn); background: rgba(250,204,21,.1);
+  border-color: rgba(250,204,21,.35);
+}
 .car-card.flash { border-color: rgba(250,204,21,.75); box-shadow: 0 0 22px rgba(250,204,21,.12); }
 .car-card.dead { opacity: .5; }
 .car-head { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }

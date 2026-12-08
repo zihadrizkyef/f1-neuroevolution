@@ -1,5 +1,5 @@
 // ───────────────────────────── otak ─────────────────────────────
-// MLP sederhana 10→12→2 dengan bobot flat. Layout bobot harus konsisten
+// MLP sederhana 12→12→2 dengan bobot flat. Layout bobot harus konsisten
 // dengan NW = NIN*NHID + NHID + NHID*NOUT + NOUT.
 (function (RA) {
 "use strict";

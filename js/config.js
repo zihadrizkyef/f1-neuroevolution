@@ -40,6 +40,41 @@ const LAP_FIT_BONUS = 480;                // bonus fitness tiap lap (≈1,5 lap 
 // Garis tengah hanya dipakai sebagai geometri trek (progres, checkpoint,
 // sensor offset di js/car.js), bukan sebagai target yang dibayar.
 const CRASH_PEN = 40;                     // penalti tetap saat keluar aspal
+// Tabrakan antar mobil. Hanya mobil yang menabrak DARI BELAKANG yang dihukum;
+// mobil di depan tidak ikut berhenti/kehilangan poin. Tiap benturan dipotong
+// sekali, bukan tiap langkah (ada jeda HIT_CD), supaya dua mobil yang saling
+// menempel tidak dihukum ratusan kali. Penaltinya tetap dan kecil (30 < jarak
+// satu sektor) jadi lebih baik menabrak lalu tetap maju daripada berhenti —
+// sama seperti penalti keluar aspal.
+const CAR_HIT_R = 8;                      // radius tumbukan mobil (px)
+const CAR_HIT_PEN = 30;                   // poin per tabrakan (HUD + seleksi)
+const HIT_CD = 45;                        // jeda langkah antar-tabrakan mobil yang sama
+const HIT_GRACE = 45;                     // tabrakan tidak dihitung saat lepas start
+// Kapan penalti tabrakan dihitung. 'always' membuat fase penemuan berisik:
+// mobil start berdesakan dan dihukum karena berkerumun, bukan karena salah
+// menyetir (20 seed × 400 gen: generasi berlap 224 → 137). 'champ' menahannya
+// sampai ada mobil yang benar-benar lap, saat balapan sudah berbentuk.
+// Satu percobaan menambah sensor lawan (jarak & arah mobil terdekat) supaya
+// menghindar bisa dipelajari: hasilnya justru lebih buruk (generasi berlap
+// 224 → 114–155, kecepatan lap 85,6 → 71,7–82,9 km/j), jadi mobil tetap tidak
+// "melihat" lawan dan penalti ini murni hukuman hasil akhir, bukan sensor.
+const HIT_GATE = 'champ';
+// Mobil yang merayap dihukum. Kalau kecepatan tetap di bawah SLOW_KMH selama
+// SLOW_STEPS langkah (60 langkah = 1 detik), dipotong SLOW_PEN. Dihitung per
+// episode 1 detik, bukan per langkah, jadi besarnya sebanding penalti kejadian
+// lain dan mobil yang cuma melambat sesaat di tikungan — masih di
+// atas 30 km/j — tidak dihukum. Mobil diam/macet kehilangan poin terus sampai
+// balapan berakhir, jadi "diam tapi aman" tidak pernah lebih untung.
+const SLOW_KMH = 30;                      // ambang kecepatan lambat
+const SLOW_STEPS = 60;                    // 60 langkah = 1 detik
+const SLOW_PEN = 20;                      // poin per detik di bawah ambang
+// Kapan hukuman lambat aktif. 'always' memperlambat pencarian lap pertama
+// dengan parah (20 seed × 400 gen: generasi berlap 224 → 168, kecepatan lap
+// 25 gen terakhir 85,6 → 60,4 km/j) karena fase penemuan memang butuh merangkak
+// untuk mencoba; mobil hanya belajar ngebut lalu keluar aspal. Setelah fase
+// juara (ada mobil yang benar-benar lap) aturan ini aktif dan tidak lagi
+// mengganggu penemuan. Sama polanya dengan SEC_GATE.
+const SLOW_GATE = 'champ';
 // Pace = km/j rata-rata sepanjang umur mobil; hanya positif, jadi mobil pelan
 // tidak dihukum, tetapi mobil cepat dapat lebih. Sempat dicoba .25 (dan .40);
 // di 40 seed × 400 generasi PACE_W .40 merusak (hanya 13/20 seed bisa lap di
@@ -117,6 +152,7 @@ const POS_W = .1;                         // bobot reward posisi pada fitness se
 // Out[0] = gas/rem bertanda (+ gas, − rem), out[1] = setir. Satu output bertanda
 // lebih mudah dicari daripada dua output gas/rem terpisah yang saling meniadakan.
 const NIN = 10, NHID = 12, NOUT = 2;
+// 10*12 + 12 + 12*2 + 2 = 158 bobot
 const NW = NIN * NHID + NHID + NHID * NOUT + NOUT;
 
 // ── fisika kendaraan ──
@@ -150,7 +186,15 @@ const MAX_STEPS = 5200;
 // yang macet tetap memakan MAX_STEPS penuh dan latihan terasa sangat lambat.
 const STALL_STEPS = 420;
 const SENSE_ANG = [-1.05, -.52, 0, .52, 1.05];
-const SENSE_LEN = 155;
+// Jangkauan sinar sensor (px). 220 px ≈ 2,5 detik perjalanan pada 110 km/j,
+// sedangkan jarak pengereman dari 110 km/j hanya ~20 px — jadi otak punya
+// waktu memutuskan mengerem sebelum masuk belokan. Nilai sensor dinormalisasi
+// 1 - hit/SENSE_LEN. Diukur 2026-12-08, 20 seed × 400 gen: 220 px praktis
+// setara 155 px (generasi berlap 224 vs 217, kecepatan lap 25 gen terakhir
+// 85,6 vs 85,7 km/j), sedangkan 260 px mulai memperlambat pencarian lap. Jangan
+// memperpanjang tanpa mengukur ulang: input yang makin jauh membuat sinyal
+// "tikungan dekat" makin kecil relatif terhadap noise.
+const SENSE_LEN = 220;
 const COLORS = ['#ef4444', '#38bdf8', '#fbbf24', '#a78bfa'];
 const NAMES = ['Merah', 'Biru', 'Kuning', 'Ungu'];
 
@@ -182,7 +226,10 @@ const IMMIGRANT = .05;                     // peluang slot penjelajah diisi otak
 // v6: bonus kecepatan sektor ditambahkan, jadi skala fitness berubah (semua
 // fitness baru lebih tinggi). Save v5 tidak dimuat agar slotBest/champFit lama
 // tidak membajak seleksi dengan satuan yang berbeda.
-const SAVE_KEY = 'racing-ai-brain-v6';
+// v7: sensor lebih panjang (SENSE_LEN 155 → 220) serta penalti tabrakan mobil
+// dan terlalu lambat. Arti tiap input sensor berubah, jadi bobot lama tidak
+// berlaku lagi.
+const SAVE_KEY = 'racing-ai-brain-v7';
 
 RA.CFG = {
   W, H,
@@ -190,6 +237,8 @@ RA.CFG = {
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
   SEC_REWARD, SEC_W, SEC_BASE_KMH, SEC_REF_KMH, SEC_CAP, SEC_GATE,
   CRASH_PEN, PACE_W, ZIG_W, P1_REWARD, POS_W,
+  CAR_HIT_R, CAR_HIT_PEN, HIT_CD, HIT_GRACE, HIT_GATE,
+  SLOW_KMH, SLOW_STEPS, SLOW_PEN, SLOW_GATE,
   NIN, NHID, NOUT, NW,
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
   POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, COLORS, NAMES,

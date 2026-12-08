@@ -36,6 +36,8 @@
     <button class="spd on" data-s="4">4×</button>
     <button class="spd" data-s="10">10×</button>
     <button class="spd" data-s="25">25×</button>
+    <button class="spd" data-s="50">50×</button>
+    <button class="spd" data-s="100">100×</button>
     <span class="sep"></span>
     <button id="bSense">Sensor: on</button>
     <button id="bReset">Reset</button>
@@ -51,6 +53,9 @@
       <b style="color:#ef4444">merah</b> mentok. Lampu rem = mengerem; bekas ban = kehilangan traksi.
       Mobil hanya maju — tidak ada gigi mundur. Garis putus-putus di aspal = checkpoint;
       <b style="color:#facc15">kuning berkedip</b> = rekornya baru dipecahkan.
+      Sinar sensor menjangkau jauh (±220 px) supaya mobil bisa melihat belokan berikutnya dan
+      mengerem lebih awal; status kartu menampilkan <b style="color:#f87171">Tabrak</b> atau
+      <b style="color:#facc15">Pelan</b> sesaat setelah kena hukuman.
       <br><b>Spesifikasi F1:</b> 0–100 km/j 2,4 s · top 360 km/j · rem 4,8 g · grip 5 g.
     </div>
     <div class="reward">
@@ -61,8 +66,10 @@
         <li><b>Sektor cepat +18.</b> Setelah ada mobil yang bisa menyelesaikan lap (fase juara), tiap sektor yang dilewati juga dibayar menurut kecepatannya: di bawah 80 km/j = 0, 110 km/j = penuh, sampai 2× di 140 km/j. Jadi ngebut sesaat tidak bisa menutupi sektor yang pelan.</li>
         <li><b>P1 +12 per checkpoint.</b> Mobil yang memimpin balapan saat melewati checkpoint dapat bonus posisi, jadi mobil didorong menyalip pemimpin — bukan hanya berlari sendirian. Bonus posisi juga ikut seleksi dengan bobot ringan agar rekor fitness tidak terkunci oleh generasi yang kebetulan banyak memimpin.</li>
         <li><b>Keluar aspal = −40</b> dan mobil berhenti. Penaltinya tetap, jadi makin jauh sempat maju, makin untung dibanding keluar di awal.</li>
+        <li><b>Tabrak mobil lain = −30.</b> Yang dihukum hanya mobil yang menabrak dari belakang; mobil di depan tidak ikut berhenti atau kehilangan poin. Dihitung sekali per benturan, dan baru aktif setelah fase juara (ada mobil yang bisa lap) supaya kerumunan di grid start tidak menghukum sembarangan.</li>
+        <li><b>Terlalu lambat = −20 per detik.</b> Kalau kecepatan bertahan di bawah 30 km/j selama 1 detik, mobil kehilangan poin; merayap terus bisa menghabiskan reward. Seperti penalti tabrakan, aturan ini aktif setelah fase juara — fase penemuan memang butuh merangkak untuk mencoba, jadi jangan dihukum ngebut.</li>
         <li><b>Zigzag dihukum.</b> Setir yang membelok kiri-kanan bergantian (setelah dihaluskan) mengurangi reward dan fitness; belok mulus di tikungan tidak dihukum. Penaltinya sebanding jarak, jadi mobil yang diam tidak mendapat hukuman gratis.</li>
-        <li><b>Seleksi juga menilai</b> kecepatan rata-rata, kecepatan lap dan kecepatan sektor, poin posisi P1, dan hukuman zigzag — mobil didorong mengejar lap yang lebih cepat sekaligus menyalip pemimpin. Mobil yang diam tidak mendapat poin. Tidak ada bonus untuk bertahan di tengah jalan: mobil bebas memakai seluruh lebar aspal selama tidak keluar, jadi evolusi sendirilah yang menemukan jalur tercepat.</li>
+        <li><b>Seleksi juga menilai</b> kecepatan rata-rata, kecepatan lap dan kecepatan sektor, poin posisi P1, serta memotong hukuman keluar aspal, tabrakan, terlalu lambat, dan zigzag — mobil didorong mengejar lap yang lebih cepat sekaligus menyalip pemimpin. Mobil yang diam tidak mendapat poin. Tidak ada bonus untuk bertahan di tengah jalan: mobil bebas memakai seluruh lebar aspal selama tidak keluar, jadi evolusi sendirilah yang menemukan jalur tercepat.</li>
         <li><b>Reward</b> di kartu = poin generasi berjalan (termasuk penalti).</li>
         <li>Sebelum ada lap, keempat mobil menjelajah sendiri. Setelah ada lap, satu mobil selalu menjalankan juara tanpa mutasi dan mobil lain bermutasi kecil dari juara/elit slotnya — jadi mobil yang sudah bisa lap tidak hilang. Babak berakhir saat semua keluar aspal, macet, atau langkah habis.</li>
       </ul>

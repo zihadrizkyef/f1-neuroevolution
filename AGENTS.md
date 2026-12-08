@@ -27,14 +27,14 @@ tombol **Reset** menghapusnya.
 |---|---|
 | `index.html` | Markup HUD/kontrol/teks penjelasan + urutan `<script>`. Tidak ada logika. |
 | `css/style.css` | Seluruh style halaman. |
-| `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, topologi otak, fisika, populasi, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
+| `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, topologi otak, fisika, populasi, penalti tabrakan/lambat, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
 | `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `LEN`/`PT_PX`, `CP`, `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
 | `js/brain.js` | MLP 10→12→2: `random`, `forward`, `mutate`, `crossover`. |
-| `js/car.js` | Sensor mobil, fisika (bicycle model + friction circle), bekas ban, deteksi keluar aspal. |
-| `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, reward/fitness, rekor lap **per mobil**, `stepCar`, `simStep`, `evolve` (juara + elit slot), reset rekor. |
+| `js/car.js` | Sensor mobil (sinar 220 px), fisika (bicycle model + friction circle), bekas ban, deteksi keluar aspal. |
+| `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, reward/fitness, rekor lap **per mobil**, `stepCar`, `simStep`, tabrakan mobil (`collideCars`), penalti lambat, `evolve` (juara + elit slot), reset rekor. |
 | `js/storage.js` | Serialisasi populasi + juara + elit slot + rekor ke `localStorage` (`save`, `load`, `applySaved`, `clear`, `updateNote`). |
 | `js/render.js` | Semua gambar kanvas + sparkline: `init`, `render`, `skid`, `clearMarks`, `spark`. |
-| `js/main.js` | Render loop, kartu HUD **per mobil**, tombol kontrol, bootstrap (muat otak tersimpan / mulai baru). |
+| `js/main.js` | Render loop, kartu HUD **per mobil**, tombol kontrol (termasuk kecepatan 1–100×), bootstrap (muat otak tersimpan / mulai baru). |
 | `tools/headless.js` | Alat bantu Node: jalankan ratusan generasi tanpa browser (stub DOM/canvas) untuk mengukur evolusi. |
 | `track-from-svg.py` | Offline: parse path SVG → resample → relax → tulis `track_data.json`. **Tidak** dipakai saat runtime. |
 | `track_data.json` | Artefak sementara dari script Python (tidak ada di repo sampai script dijalankan). Tidak dibaca oleh aplikasi. |
@@ -74,13 +74,14 @@ config ─→ track ─→ brain ─→ car ─→ sim ─→ storage
   `localStorage` secara langsung (lewat `RA.Storage`).
 
 **State bersama** hanya ada di `RA.Sim.state` (mobil, generasi, rekor sektor/lap,
-histori, penanda kemajuan generasi `progressMark`/`stallSteps`, populasi berikutnya
+histor, penanda kemajuan generasi `progressMark`/`stallSteps`, populasi berikutnya
 `nextBrains`, garis keturunan tiap mobil `bestBrains[i]`/`slotBest[i]`/`slotStall[i]`,
 juara global `champBrain`/`champFit`/`champSlot`/`champStarted`/`champWarmup`, elit per
 slot `slotElite[i]`/`slotEliteFit[i]`, dan rekor lap per mobil
-`carBestLap[i]`, `carLastLap[i]`, `carLapFlash[i]`).
-Jangan menyimpan salinan state di modul lain; baca/tulis langsung ke objek itu agar HUD,
-render, dan evolusi selalu sinkron.
+`carBestLap[i]`, `carLastLap[i]`, `carLapFlash[i]`). Penalti per mobil (`hitPts`,
+`slowPts`, `hitCD`, `hitFlash`, `slowSteps`) hidup di objek mobil generasi berjalan,
+bukan di `state`. Jangan menyimpan salinan state di modul lain; baca/tulis langsung ke
+objek itu agar HUD, render, dan evolusi selalu sinkron.
 
 ## Aturan penting
 
@@ -132,12 +133,18 @@ render, dan evolusi selalu sinkron.
 - `NIN = 10`: 5 sinar jarak dinding, kecepatan maju, slip samping, laju putar, offset
   mobil dari garis tengah, dan selisih arah mobil vs tangen trek (dua terakhir dari
   `cl[car.idx]`, lihat `sense()` di `js/car.js`).
+  Sinar sensor memakai `SENSE_LEN = 220` px (dulu 155) supaya mobil "melihat" tikungan
+  berikutnya cukup awal untuk mengerem; titik sampel rapat 4 px sampai 120 px lalu 10 px
+  (`SAMPLES` di `js/car.js`) agar biaya per langkah tidak ikut membesar. 220 px terukur
+  setara 155 px (20 seed × 400 gen: generasi berlap 224 vs 217, kecepatan lap 25 gen
+  terakhir 85,6 vs 85,7 km/j), 260 px mulai memperlambat pencarian lap. Sensor **tidak**
+  membaca mobil lawan (lihat penalti tabrakan di bawah).
 - `NOUT = 2`: `out[0]` = gas/rem **bertanda** (+ gas, − rem), `out[1]` = setir. Jangan
   kembali ke dua output gas & rem terpisah — waktu keduanya sekitar nol hasilnya saling
   meniadakan dan hampir semua otak acak hanya diam di tempat.
 - Kalau topologi diubah **atau skala fitness berubah**: bump nilai `SAVE_KEY` (sekarang
-  `racing-ai-brain-v6`; v4 = penalti zigzag, v5 = reward garis tengah dihapus,
-  v6 = bonus kecepatan sektor) supaya
+  `racing-ai-brain-v7`; v4 = penalti zigzag, v5 = reward garis tengah dihapus,
+  v6 = bonus kecepatan sektor, v7 = sensor lebih panjang + penalti tabrakan/lambat) supaya
   save lama tidak dimuat. `load()` juga
   menolak otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
   Bump karena skala fitness penting: `slotBest`/`champFit`/`slotEliteFit` tersimpan dalam
@@ -171,11 +178,31 @@ render, dan evolusi selalu sinkron.
   pada generasi yang kebetulan banyak memimpin checkpoint (20 seed × 300 gen: generasi
   berlap 191 → 153; POS_W .1 pada 400 gen setara baseline). P1 memakai `dist`, bukan
   skor, supaya penalti mobil lain tidak menciptakan poin gratis.
-- Skor HUD `scoreOf(car) = dist + bonus - pen - ZIG_W*zig` (`pen` = penalti keluar aspal;
-  `bonus` termasuk checkpoint, lap, kecepatan sektor, dan P1) dipakai kartu dan penanda
-  pemimpin. Seleksi memakai `fitnessOf(car) =
+- **Tabrakan mobil lain** (`CAR_HIT_*`/`HIT_*` di `js/config.js`, `collideCars()` di
+  `js/sim.js`): pasangan mobil yang jarak pusatnya < `2*CAR_HIT_R` dianggap benturan,
+  dan **hanya mobil yang menabrak dari belakang** yang dihukum (`rearEnds()`: mobil lain
+  ada di depan hidungnya). Mobil di depan tidak kehilangan poin — pemain yang menempel
+  yang harus mengerem. Dihitung sekali per benturan dengan jeda `HIT_CD = 45` langkah
+  (tanpa jeda dua mobil yang menempel dihukum tiap langkah dan fitness hancur).
+  `HIT_GATE = 'champ'` menahan penalti sampai ada mobil yang benar-benar lap: di fase
+  penemuan mobil berkerumun di grid start sehingga yang dihukum bukan kesalahan menyetir
+  (20 seed × 400 gen: `'always'` menurunkan generasi berlap 224 → 137). Mobil **tidak**
+  punya sensor lawan; percobaan menambah 2 input jarak/arah mobil terdekat (NIN 10→12)
+  justru merusak pembelajaran (generasi berlap 224 → 114–155, kecepatan lap 85,6 → 71,7–
+  82,9 km/j) karena input itu ramai di grid start. Jangan tambahkan sensor lawan tanpa
+  mengukur ulang.
+- **Terlalu lambat** (`SLOW_*`): kecepatan di bawah `SLOW_KMH = 30` selama `SLOW_STEPS = 60`
+  langkah (1 detik) memotong `SLOW_PEN = 20` per episode (timer reset begitu mobil kembali
+  di atas ambang, jadi yang dihukum adalah merayap terus-menerus, bukan melambat sesaat di
+  tikungan). `SLOW_GATE = 'champ'` wajib: `'always'` membuat mobil belajar ngebut sebelum
+  bisa menyusuri trek (20 seed × 400 gen: generasi berlap 224 → 149 pada penalti 10 poin,
+  168 pada 20 poin; kecepatan lap 85,6 → 62,4 km/j).
+- Skor HUD `scoreOf(car) = dist + bonus - pen - hitPts - slowPts - ZIG_W*zig` (`pen` =
+  penalti keluar aspal; `bonus` termasuk checkpoint, lap, kecepatan sektor, dan P1;
+  `hitPts` = penalti tabrakan, `slowPts` = penalti terlalu lambat) dipakai kartu dan
+  penanda pemimpin. Seleksi memakai `fitnessOf(car) =
   dist + LAP_FIT_BONUS*laps*lapFactor + SEC_W*secPts + POS_W*posPts + PACE_W*pace
-  - crash - ZIG_W*zig`:
+  - crash - hitPts - slowPts - ZIG_W*zig`:
   - **Tidak ada reward "dekat garis tengah"** (v5 menghapus `LINE_W`/`car.line`). Balapan
     bukan tentang menjaga tengah jalan: mobil bebas memakai seluruh lebar aspal, dan
     jalur tercepat (apex di tepi dalam) harus ditemukan sendiri oleh evolusi. Garis tengah
@@ -224,7 +251,9 @@ render, dan evolusi selalu sinkron.
   `KMH`. Konstanta kendaraan ada di objek `PH` (`js/config.js`); komentar menyebut
   spesifikasi F1.
 - Loop simulasi memakai `DT` tetap; tombol kecepatan hanya mengalikan **jumlah langkah per
-  frame** (`speed` di `js/main.js`), bukan `dt`. Jangan mengubah `DT` per frame.
+  frame** (`speed` di `js/main.js`), bukan `dt`. Pilihan kecepatan di `index.html` adalah
+  `1×/4×/10×/25×/50×/100×`; 100× berarti 100 `simStep` per frame. Jangan mengubah `DT`
+  per frame.
 - `Car.step` hanya mengurus fisika + sensor + bekas ban + `alive`. Progres lintasan dan
   checkpoint ditangani `Sim.stepCar` setelah mobil masih hidup — jangan pindahkan cek
   `alive` ke luar urutan ini.
@@ -233,6 +262,10 @@ render, dan evolusi selalu sinkron.
   setengah negatif `out[0]` tetap "rem" (memperlambat), bukan reverse.
 - Mobil mati jika salah satu dari 6 titik body keluar aspal (`isTrack`). `CAR_SCALE`
   memengaruhi hitbox sekaligus gambar; naikkan hati-hati agar mobil tidak langsung mati.
+- Tabrakan mobil dicek di `simStep()` setelah semua mobil bergerak (`collideCars`), bukan
+  di `Car.step`: `Car.step` tidak boleh tahu soal mobil lain. Radius `CAR_HIT_R = 8`
+  (pusat ke pusat 16 px) cukup untuk menyentuh hidung-ke-ekor, dan `hitFlash` (30 langkah)
+  memicu cincin merah di kanvas + status `Tabrak −N` pada kartu.
 - Mobil start dengan **rolling start** `START_V = .45` px/langkah (≈42 km/j). Ini bukan
   kosmetik: dari keadaan diam, sebagian besar otak acak tidak pernah belajar menambah
   gas dan hanya merangkak. Jangan set 0 tanpa mengukur ulang headless.
@@ -312,11 +345,13 @@ render, dan evolusi selalu sinkron.
 - Tiap kartu menampilkan `Lap Terbaik` (`state.carBestLap[i]`), `Lap Sekarang`
   (stopwatch `stepCount - car.lapStartStep`), `Lap Terakhir` (`state.carLastLap[i]`),
   `Jarak`, `Reward` (`Sim.scoreOf(car)` = jarak + checkpoint/lap/kecepatan sektor/posisi
-  − penalti keluar aspal − penalti zigzag), `Sektor`
+  − penalti keluar aspal − tabrakan − terlalu lambat − penalti zigzag), `Sektor`
   (`car.cpPtr`), dan `Km/j`. Kartu diberi class `.lead` untuk
-  pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat rekor lap mobil itu
-  dipecahkan (`state.carLapFlash[i] > 0`). Status mobil mati menampilkan
-  `Keluar −40` agar penalti terlihat.
+  pemimpin skor live, `.dead` saat mobil keluar, `.hit` (merah) dan `.slow` (kuning)
+  sesaat setelah kena hukuman tabrakan/terlalu lambat, dan `.flash` saat rekor lap mobil
+  itu dipecahkan (`state.carLapFlash[i] > 0`). Status mobil mati menampilkan
+  `Keluar −40`, tabrakan menampilkan `Tabrak −N`, terlalu lambat `Pelan −N` agar penalti
+  terlihat.
 - `hLap` = rekor lap global (berkedip lewat class `.flash` pada `#statLap` saat
   `state.lapFlash > 0`). `state.lastLap/Name`, `state.bestLap/Name` diisi di
   `Sim.crossCp`; `state.carBestLap/carLastLap` diisi di kurung yang sama.
@@ -337,7 +372,8 @@ Tidak ada test otomatis. Setelah perubahan:
    rekor, lap sekarang, lap terakhir, sektor, hidup, km/j, reward) terisi. Pastikan
    mobil tidak bisa mundur walau direm dan reward menampilkan pengurangan saat mobil
    keluar aspal.
-3. Tekan `25×` lalu `Pause`, `Reset`, dan toggle sensor.
+3. Tekan `25×` (dan `100×`) lalu `Pause`, `Reset`, dan toggle sensor. Pastikan cincin
+   merah/kuning sempat muncul saat tabrakan/terlalu lambat (fase juara).
 4. Biarkan sampai generasi ≥ 5, lalu reload halaman untuk memastikan `localStorage`
    memuat otak tiap mobil dan tidak crash. Setelah `Reset`, reload harus kembali ke
    generasi 1.
@@ -353,14 +389,17 @@ Harness memuat `js/*.js` dengan stub DOM/canvas (grid occupancy dihitung ulang d
 jarak ke polyline), lalu mencetak jarak terbaik, generasi lap pertama, jumlah generasi
 yang punya lap, **jumlah generasi dengan keempat mobil lap**, `slotBest`, **waktu/km/j
 lap tercepat** (global dan rata-rata 25 generasi terakhir), rata-rata tampilan 25
-generasi terakhir, rata-rata lap per mobil, dan poin kecepatan sektor. Bandingkan
+generasi terakhir, rata-rata lap per mobil, poin kecepatan sektor, dan poin penalti
+tabrakan/lambat. Bandingkan
 minimal 5–8 seed (untuk perubahan reward, lebih baik 20 seed × 400 generasi: hasil
 neuroevolusi di sini bimodal dan seed lottery bisa membalik kesimpulan). Override
 eksperimen tersedia lewat env:
 `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `SIGMAS_ADAPT`, `MIGRATE`, `XOVER`,
 `IMMIGRANT`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
 `LAP_SPEED_CAP`, `SEC_REWARD`, `SEC_W`, `SEC_BASE_KMH`, `SEC_REF_KMH`, `SEC_CAP`,
-`SEC_GATE`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `START_V`, `MAX_STEPS`, `POP`.
+`SEC_GATE`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `SENSE_LEN`, `CAR_HIT_PEN`,
+`CAR_HIT_R`, `HIT_CD`, `HIT_GRACE`, `HIT_GATE`, `SLOW_KMH`, `SLOW_STEPS`,
+`SLOW_PEN`, `SLOW_GATE`, `NIN`, `NHID`, `START_V`, `MAX_STEPS`, `POP`.
 `TRACE=<gen>` mencetak hasil tiap mobil per generasi (jarak, lap, km/j, fitness,
 poin sektor) — berguna untuk melihat apakah mobil terjebak di lap lambat.
 - Kecepatan lap praktis dibatasi fisika (grip 5 g, radius tikungan trek): plateau
@@ -398,6 +437,18 @@ poin sektor) — berguna untuk melihat apakah mobil terjebak di lap lambat.
   aspal yang diskalakan sisa jarak. Keduanya membuat mobil yang diam/berhenti cepat
   mendapat fitness lebih baik daripada mobil yang maju lalu keluar aspal; evolusi
   langsung macet di 0,1–0,4 lap. Penalti harus tetap dan lebih kecil dari satu ruas.
+- **Penalti tabrakan dan "terlalu lambat" wajib bergerbang fase juara** (`HIT_GATE`/
+  `SLOW_GATE = 'champ'`). Kalau dibayar sejak awal, fase penemuan yang memang butuh
+  merangkak dan berkerumun di grid start dihukum dan evolusi melambat drastis (20 seed ×
+  400 gen: generasi berlap 224 → 149–168, kecepatan lap 25 gen terakhir 85,6 → 60–64
+  km/j). Gerbang ini yang membuat kedua penalti praktis gratis untuk pembelajaran
+  (224 generasi berlap, kecepatan lap 85,6 → 82,8 km/j pada uji 20 seed).
+- **Jangan memberi mobil sensor lawan.** Percobaan menambah input jarak/arah mobil
+  terdekat (NIN 10→12, baik jangkauan 220 px maupun 60/30 px) menurunkan kualitas
+  evolusi: generasi berlap 224 → 114–155, kecepatan lap 85,6 → 71,7–82,9 km/j, tampilan
+  1,56 → 1,05–1,13 lap. Input itu ramai justru saat mobil berkerumun (grid start), jadi
+  otak belajar bereaksi pada lawan alih-alih pada trek. Kalau tetap ingin dicoba, ukur
+  20 seed lebih dulu.
 - **Penalti zigzag harus memakai setir yang dihaluskan.** |Δsetir| mentah didominasi
   getaran sensor berundak; menghukumnya (uji `ZIG_W` 0,05–0,1) bukan membuat jalur lebih
   mulus, tetapi memperlambat pencarian lap dan di beberapa seed membuat mobil berhenti

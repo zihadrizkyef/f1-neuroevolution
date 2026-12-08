@@ -9,6 +9,8 @@ const {
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
   SEC_REWARD, SEC_W, SEC_BASE_KMH, SEC_REF_KMH, SEC_CAP, SEC_GATE,
   CRASH_PEN, PACE_W, ZIG_W, P1_REWARD, POS_W,
+  CAR_HIT_R, CAR_HIT_PEN, HIT_CD, HIT_GRACE, HIT_GATE,
+  SLOW_KMH, SLOW_STEPS, SLOW_PEN, SLOW_GATE,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES, KMH, START_V,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT
 } = RA.CFG;
@@ -103,6 +105,12 @@ function makeCars(brains) {
       steerLP: 0,         // setir yang dihaluskan (low-pass)
       lastLP: 0,          // nilai low-pass langkah sebelumnya (dasar Δsetir)
       pen: 0,             // penalti yang sudah dikenakan (keluar aspal)
+      hitPts: 0,          // penalti tabrakan mobil lain pada generasi berjalan
+      hitCD: 0,           // jeda sebelum mobil ini bisa ditabrak lagi
+      hitFlash: 0,        // kilau HUD/kanvas sesaat setelah tabrakan
+      slowSteps: 0,       // langkah berturut-turut di bawah SLOW_KMH
+      slowPts: 0,         // penalti "terlalu lambat" pada generasi berjalan
+      slowFlash: 0,       // kilau HUD sesaat setelah hukuman lambat
       posPts: 0,          // poin memimpin (P1) saat checkpoint pada generasi berjalan
       secPts: 0,          // poin bonus kecepatan sektor pada generasi berjalan
       bonus: 0, score: 0
@@ -126,7 +134,7 @@ function resetRace(brains) {
 // menang atas yang nyaris, dan mobil yang cepat menang atas yang lambat, tanpa
 // memberi hadiah kepada mobil yang diam.
 function scoreOf(car) {
-  return car.dist + car.bonus - car.pen - ZIG_W * car.zig;
+  return car.dist + car.bonus - car.pen - car.hitPts - car.slowPts - ZIG_W * car.zig;
 }
 
 // kecepatan rata-rata sebuah lap (langkah → km/j). 0 bila belum ada lap.
@@ -185,7 +193,7 @@ function fitnessOf(car) {
        + LAP_FIT_BONUS * car.laps * lapFactor
        + SEC_W * car.secPts
        + POS_W * car.posPts
-       + PACE_W * pace - crash
+       + PACE_W * pace - crash - car.hitPts - car.slowPts
        - ZIG_W * car.zig;
 }
 
@@ -261,6 +269,27 @@ function stepCar(car) {
     return;
   }
 
+  // Hukuman terlalu lambat: satu detik berturut-turut di bawah SLOW_KMH
+  // dipotong SLOW_PEN. Per episode 1 detik (bukan per langkah) supaya
+  // besarnya sebanding dengan penalti kejadian lain dan mobil yang hanya
+  // melambat sesaat di tikungan tidak dihukum. Timer direset begitu mobil
+  // kembali di atas ambang, jadi yang dihukum adalah merayap terus-menerus.
+  // SLOW_GATE = 'champ' menahannya sampai ada mobil yang benar-benar lap:
+  // fase penemuan justru butuh merangkak untuk mencoba, dan hukuman ini di
+  // sana hanya mendorong mobil ngebut lalu keluar aspal.
+  const slowOn = SLOW_GATE === 'always' ? true
+               : SLOW_GATE === 'champ' ? state.champStarted
+               : car.laps > 0;
+  if (slowOn && car.spd * KMH < SLOW_KMH) {
+    if (++car.slowSteps >= SLOW_STEPS) {
+      car.slowSteps = 0;
+      car.slowPts += SLOW_PEN;
+      car.slowFlash = 45;
+    }
+  } else {
+    car.slowSteps = 0;
+  }
+
   const oldIdx = car.idx;
   const ni = nearestIdx(car);
   let d = ni - oldIdx;
@@ -281,6 +310,47 @@ function stepCar(car) {
   car.score = scoreOf(car);
 }
 
+// Mobil a menabrak dari belakang bila mobil b berada di depan hidungnya.
+// Hanya mobil di belakang yang dihukum: mobil yang ada di depan tidak ikut
+// menanggung kesalahan orang yang menempel/menyalip. Kontak murni samping
+// (tidak ada yang benar-benar di depan) tidak dihukum.
+function rearEnds(a, b) {
+  const cs = Math.cos(a.psi), sn = Math.sin(a.psi);
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const fwd = dx * cs + dy * sn;
+  const side = -dx * sn + dy * cs;
+  return fwd > 0 && Math.abs(side) < 2 * CAR_HIT_R;
+}
+
+// Tabrakan antar mobil. Dicek per pasangan setelah semua mobil bergerak, dan
+// dihitung SATU kali per benturan: tanpa jeda HIT_CD, dua mobil yang menempel
+// akan dihukum tiap langkah (ratusan kali per detik) sehingga fitness hancur.
+// HIT_GRACE melewati detik-detik pertama setelah start, saat grid start masih
+// rapat.
+function collideCars() {
+  const S = state;
+  if (S.stepCount < HIT_GRACE) return;
+  // HIT_GATE = 'champ' menahan penalti sampai balapan punya mobil yang bisa
+  // lap: di fase penemuan mobil berkerumun di grid start sehingga yang dihukum
+  // bukan kesalahan menyetir, melainkan keberadaan mobil lain.
+  if (HIT_GATE === 'champ' && !S.champStarted) return;
+  const rr = (2 * CAR_HIT_R) * (2 * CAR_HIT_R);
+  for (let i = 0; i < POP; i++) {
+    const a = S.cars[i];
+    if (!a.alive || a.hitCD > 0) continue;
+    for (let j = i + 1; j < POP; j++) {
+      const b = S.cars[j];
+      if (!b.alive || b.hitCD > 0) continue;
+      const dx = a.x - b.x, dy = a.y - b.y;
+      if (dx * dx + dy * dy > rr) continue;
+      const aHit = rearEnds(a, b), bHit = rearEnds(b, a);
+      if (!aHit && !bHit) continue;         // cuma bersenggolan samping
+      if (aHit) { a.hitPts += CAR_HIT_PEN; a.hitFlash = 30; a.hitCD = HIT_CD; }
+      if (bHit) { b.hitPts += CAR_HIT_PEN; b.hitFlash = 30; b.hitCD = HIT_CD; }
+    }
+  }
+}
+
 function simStep() {
   const S = state;
   let alive = 0, maxDist = -Infinity;
@@ -288,6 +358,8 @@ function simStep() {
     if (c.alive) { stepCar(c); if (c.alive) alive++; }
     if (c.dist > maxDist) maxDist = c.dist;
   }
+  collideCars();
+  for (const c of S.cars) if (c.hitCD > 0) c.hitCD--;
 
   // akhir generasi: semua mati, kehabisan langkah, atau macet (tidak ada mobil
   // yang menambah jarak selama STALL_STEPS). Kasus terakhir mencegah mobil yang
@@ -313,7 +385,7 @@ function evolve() {
   S.lastGen = S.cars.map(c => ({
     dist: c.dist, laps: c.laps, fit: fitnessOf(c), pen: c.pen, steps: c.stepsAlive,
     lapT: c.bestLap, lapKmh: lapKmhOf(c), posPts: c.posPts, secPts: c.secPts,
-    zig: c.zig
+    hits: c.hitPts, slow: c.slowPts, zig: c.zig
   }));
 
   // tiap garis mencatat otaknya sendiri; juara mencatat yang terbaik semesta

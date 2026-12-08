@@ -8,6 +8,17 @@ const { NIN, SENSE_ANG, SENSE_LEN, CAR_SCALE, PH, TRACK_W } = RA.CFG;
 const { clamp } = RA.util;
 const { isTrack, cl, N } = RA.Track;
 
+// Titik sampel sepanjang sinar: rapat di dekat mobil (resolusi 4 px) dan lebih
+// jarang di kejauhan (10 px). Sinar perlu jauh supaya otak melihat belokan
+// berikutnya dan bisa mengerem lebih awal, tetapi menambah panjang sinar tanpa
+// mengubah kerapatan akan mengalikan biaya tiap langkah. Dihitung sekali saat
+// load.
+const SAMPLES = (() => {
+  const out = [];
+  for (let d = 4; d <= SENSE_LEN; d += d < 120 ? 4 : 10) out.push(d);
+  return out;
+})();
+
 // sensor: 5 jarak dinding + kecepatan maju, slip, laju putar
 function sense(car) {
   const s = new Float32Array(NIN);
@@ -15,7 +26,8 @@ function sense(car) {
     const a = car.psi + SENSE_ANG[i];
     const dx = Math.cos(a), dy = Math.sin(a);
     let hit = SENSE_LEN;
-    for (let d = 5; d <= SENSE_LEN; d += 5) {
+    for (let k = 0; k < SAMPLES.length; k++) {
+      const d = SAMPLES[k];
       if (!isTrack(car.x + dx * d, car.y + dy * d)) { hit = d; break; }
     }
     s[i] = 1 - hit / SENSE_LEN;
