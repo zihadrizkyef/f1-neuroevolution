@@ -135,9 +135,11 @@ render, dan evolusi selalu sinkron.
 - `NOUT = 2`: `out[0]` = gas/rem **bertanda** (+ gas, − rem), `out[1]` = setir. Jangan
   kembali ke dua output gas & rem terpisah — waktu keduanya sekitar nol hasilnya saling
   meniadakan dan hampir semua otak acak hanya diam di tempat.
-- Kalau topologi diubah: bump nilai `SAVE_KEY` (sekarang `racing-ai-brain-v3`) supaya otak
-  lama tidak dimuat. `load()` juga menolak otak dengan panjang `NW` berbeda dan format
-  `brains` harus berisi `POP` array.
+- Kalau topologi diubah **atau skala fitness berubah**: bump nilai `SAVE_KEY` (sekarang
+  `racing-ai-brain-v4`; v4 = penalti zigzag) supaya save lama tidak dimuat. `load()` juga
+  menolak otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
+  Bump karena skala fitness penting: `slotBest`/`champFit`/`slotEliteFit` tersimpan dalam
+  satuan fitness, jadi nilai lama yang lebih tinggi akan mengunci evolusi selamanya.
 - Checkpoint = `N_CP = 12` dan dipilih merata di `js/track.js`:
   `CP[k] = round(k*N/12) % N`. Mengubah `N_CP` mengubah pembagian sektor; pastikan trek
   cukup panjang agar tiap sektor > 1 langkah.
@@ -156,10 +158,11 @@ render, dan evolusi selalu sinkron.
   pada generasi yang kebetulan banyak memimpin checkpoint (20 seed × 300 gen: generasi
   berlap 191 → 153; POS_W .1 pada 400 gen setara baseline). P1 memakai `dist`, bukan
   skor, supaya penalti mobil lain tidak menciptakan poin gratis.
-- Skor HUD `scoreOf(car) = dist + bonus - pen` (`pen` = penalti keluar aspal; `bonus`
-  termasuk checkpoint, lap, dan P1) dipakai kartu dan penanda pemimpin. Seleksi memakai
-  `fitnessOf(car) =
-  dist + LINE_W*line + LAP_FIT_BONUS*laps*lapFactor + POS_W*posPts + PACE_W*pace - crash`:
+- Skor HUD `scoreOf(car) = dist + bonus - pen - ZIG_W*zig` (`pen` = penalti keluar aspal;
+  `bonus` termasuk checkpoint, lap, dan P1) dipakai kartu dan penanda pemimpin. Seleksi
+  memakai `fitnessOf(car) =
+  dist + LINE_W*line + LAP_FIT_BONUS*laps*lapFactor + POS_W*posPts + PACE_W*pace
+  - crash - ZIG_W*zig`:
   - `line` = jarak yang ditempuh dekat garis tengah (diakumulasi `stepCar`).
   - `LAP_FIT_BONUS = 480` ≈ 1,5 lap jarak; ini yang membuat menyelesaikan lap jauh
     lebih berharga daripada nyaris menyelesaikannya. **Jangan kecilkan** tanpa mengukur.
@@ -170,6 +173,16 @@ render, dan evolusi selalu sinkron.
     untung daripada tidak menyelesaikan lap; jangan hapus batas itu. Jangan ganti
     dengan bonus "pecahkan rekor" — sinyal jadi nol untuk mobil lain.
   - `PACE_W = .10` × km/j rata-rata, hanya positif (mobil pelan tidak dihukum).
+  - `zig` = akumulasi `|Δsetir| × vx` untuk setir yang **sudah dihaluskan** (low-pass .12
+    di `js/car.js`), jadi hanya osilasi jalur yang terlihat yang dihitung; getaran setir
+    tiap langkah akibat sensor berundak tidak. Ditimbang `vx` supaya penalti sebanding
+    jarak: mobil diam tidak menumpuk penalti, mobil pelan tidak diuntungkan, dan mobil
+    yang menempuh jarak lebih jauh tetap mendapat kemajuan lebih besar. `ZIG_W = .6`.
+    Diukur 2026-12-08, 8 seed × 500 gen: osilasi setir pemimpin (25 gen terakhir)
+    0,48 → 0,33; lap tercepat 25 gen ~102 → ~103 km/j; generasi berlap 183 → 168.
+    Bobot >1 mulai memotong kecepatan/lap. **Jangan** mengganti dengan |Δsetir| mentah:
+    uji 0,05–0,1 menghukum chatter sensor, membuat lap pertama jauh lebih lambat dan
+    beberapa seed berhenti lap.
   - `crash = CRASH_PEN = 40` tetap saat mobil keluar aspal; **jangan** menskalakan
     penalti dengan sisa jarak atau menambah penalti waktu. Keduanya pernah membuat
     evolusi lebih memilih mobil yang diam/berhenti cepat daripada mobil yang maju.
@@ -252,7 +265,8 @@ render, dan evolusi selalu sinkron.
   di `main.js` bila menambah metrik.
 - Tiap kartu menampilkan `Lap Terbaik` (`state.carBestLap[i]`), `Lap Sekarang`
   (stopwatch `stepCount - car.lapStartStep`), `Lap Terakhir` (`state.carLastLap[i]`),
-  `Jarak`, `Reward` (`Sim.scoreOf(car)` = jarak + checkpoint/lap − penalti), `Sektor`
+  `Jarak`, `Reward` (`Sim.scoreOf(car)` = jarak + checkpoint/lap − penalti keluar aspal
+  − penalti zigzag), `Sektor`
   (`car.cpPtr`), dan `Km/j`. Kartu diberi class `.lead` untuk
   pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat rekor lap mobil itu
   dipecahkan (`state.carLapFlash[i] > 0`). Status mobil mati menampilkan
@@ -297,8 +311,8 @@ generasi terakhir, dan rata-rata lap per mobil. Bandingkan minimal 5–8 seed:
 hasil neuroevolusi di sini masih bimodal (ada lap utuh atau mentok ±0,4 lap), dan satu
 seed tidak cukup untuk menyimpulkan. Override eksperimen tersedia lewat env:
 `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`, `SIGMAS_ADAPT`, `MIGRATE`, `XOVER`,
-`IMMIGRANT`, `LINE_W`, `PACE_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`, `LAP_SPEED_CAP`,
-`CRASH_PEN`, `P1_REWARD`, `POS_W`, `START_V`, `MAX_STEPS`, `POP`.
+`IMMIGRANT`, `LINE_W`, `PACE_W`, `ZIG_W`, `LAP_FIT_BONUS`, `LAP_REF_KMH`,
+`LAP_SPEED_CAP`, `CRASH_PEN`, `P1_REWARD`, `POS_W`, `START_V`, `MAX_STEPS`, `POP`.
 - Kecepatan lap praktis dibatasi fisika (grip 5 g, radius tikungan trek): plateau
   sekitar 100–125 km/j. Jadi pengukuran 2026-12-08 dengan reward berskala kecepatan
   menunjukkan perbaikan kecil (rata-rata lap tercepat 25 gen terakhir ~104 → ~106 km/j
@@ -326,6 +340,10 @@ seed tidak cukup untuk menyimpulkan. Override eksperimen tersedia lewat env:
   aspal yang diskalakan sisa jarak. Keduanya membuat mobil yang diam/berhenti cepat
   mendapat fitness lebih baik daripada mobil yang maju lalu keluar aspal; evolusi
   langsung macet di 0,1–0,4 lap. Penalti harus tetap dan lebih kecil dari satu ruas.
+- **Penalti zigzag harus memakai setir yang dihaluskan.** |Δsetir| mentah didominasi
+  getaran sensor berundak; menghukumnya (uji `ZIG_W` 0,05–0,1) bukan membuat jalur lebih
+  mulus, tetapi memperlambat pencarian lap dan di beberapa seed membuat mobil berhenti
+  lap sama sekali. Low-pass 0,12 per langkah membuang getaran itu.
 - **Jangan memindahkan juara ke slot lain tanpa evaluasi.** `champSlot` disimpan justru
   karena hasil satu otak bergantung pada posisi/lateral start slot. Demikian pula
   `slotElite[i]` hanya boleh diisi oleh mobil yang lap di slot itu; meminjam elit slot

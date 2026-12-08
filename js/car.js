@@ -55,6 +55,15 @@ function step(car) {
   const brake = drive < 0 ? -drive : 0;     // 0..1
   const steer = out[1];                 // -1..1
 
+  // Zigzag: akumulasi perubahan setir SETELAH dihaluskan, ditimbang kecepatan
+  // maju supaya besarannya sebanding jarak tempuh (bukan waktu). Low-pass
+  // membuang getaran setir frekuensi tinggi akibat sensor berundak; yang
+  // tersisa osilasi kiri-kanan yang terlihat. Mobil yang diam tidak menumpuk
+  // penalti karena menyentak setir di tempat.
+  car.steerLP += (steer - car.steerLP) * .12;
+  car.zig += Math.abs(car.steerLP - car.lastLP) * car.vx;
+  car.lastLP = car.steerLP;
+
   const spd = Math.hypot(car.vx, car.vy);
   const delta = steer * PH.maxSteer / (1 + .05 * spd * spd);
   car.act = { gas: throttle, brake, steer, delta };

@@ -7,7 +7,7 @@
 
 const {
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
-  CRASH_PEN, LINE_W, PACE_W, P1_REWARD, POS_W,
+  CRASH_PEN, LINE_W, PACE_W, ZIG_W, P1_REWARD, POS_W,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES, KMH, START_V,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT
 } = RA.CFG;
@@ -80,6 +80,9 @@ function makeCars(brains) {
       laps: 0,            // jumlah lap selesai pada generasi berjalan
       stepsAlive: 0,      // langkah selama mobil masih di aspal (hitung pace)
       line: 0,            // jarak yang ditempuh dekat garis tengah (reward seleksi)
+      zig: 0,             // akumulasi osilasi setir × kecepatan (penalti zigzag)
+      steerLP: 0,         // setir yang dihaluskan (low-pass)
+      lastLP: 0,          // nilai low-pass langkah sebelumnya (dasar Δsetir)
       off: 0,             // offset mobil dari garis tengah (diisi sense)
       pen: 0,             // penalti yang sudah dikenakan (keluar aspal)
       posPts: 0,          // poin memimpin (P1) saat checkpoint pada generasi berjalan
@@ -103,7 +106,7 @@ function resetRace(brains) {
 // mobil yang menyelesaikan lap selalu menang atas yang nyaris, tanpa memberi
 // hadiah kepada mobil yang diam.
 function scoreOf(car) {
-  return car.dist + car.bonus - car.pen;
+  return car.dist + car.bonus - car.pen - ZIG_W * car.zig;
 }
 
 // kecepatan rata-rata sebuah lap (langkah → km/j). 0 bila belum ada lap.
@@ -144,7 +147,8 @@ function fitnessOf(car) {
   return car.dist + LINE_W * car.line
        + LAP_FIT_BONUS * car.laps * lapFactor
        + POS_W * car.posPts
-       + PACE_W * pace - crash;
+       + PACE_W * pace - crash
+       - ZIG_W * car.zig;
 }
 
 function crossCp(car) {
@@ -260,7 +264,7 @@ function evolve() {
   // snapshot untuk debug/headless (mobil lama akan diganti resetRace)
   S.lastGen = S.cars.map(c => ({
     dist: c.dist, laps: c.laps, fit: fitnessOf(c), pen: c.pen, steps: c.stepsAlive,
-    lapT: c.bestLap, lapKmh: lapKmhOf(c), posPts: c.posPts
+    lapT: c.bestLap, lapKmh: lapKmhOf(c), posPts: c.posPts, zig: c.zig
   }));
 
   // tiap garis mencatat otaknya sendiri; juara mencatat yang terbaik semesta

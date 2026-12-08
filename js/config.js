@@ -36,6 +36,18 @@ const LAP_FIT_BONUS = 480;                // bonus fitness tiap lap (≈1,5 lap 
 const CRASH_PEN = 40;                     // penalti tetap saat keluar aspal
 const LINE_W = .35;                       // bobot "jarak di garis balap"
 const PACE_W = .10;                       // poin per km/j rata-rata (dorong lebih cepat)
+// Zigzag: akumulasi |perubahan setir| × kecepatan maju, dengan setir yang
+// dihaluskan dulu (low-pass). Setir mentah bergetar tiap langkah karena sensor
+// jarak berundak; menghukum getaran itu justru memperlambat pencarian lap.
+// Setelah dihaluskan, yang tersisa adalah osilasi jalur yang terlihat: mobil
+// membelok kiri-kanan bergantian. Ditimbang kecepatan supaya penalti sebanding
+// jarak tempuh — mobil diam tidak menumpuk penalti, dan mobil yang menempuh
+// jarak lebih jauh tetap mendapat kemajuan lebih besar.
+// Diukur 2026-12-08, 8 seed × 500 generasi: osilasi setir pemimpin 25 generasi
+// terakhir 0,48 → 0,33; kecepatan lap ~102 → ~103 km/j; generasi berlap
+// 183 → 168 (pencarian lap pertama sedikit lebih lambat, variasi antar-seed
+// besar seperti biasa). Bobot > 1 mulai memotong kecepatan dan lap.
+const ZIG_W = .6;                         // bobot penalti osilasi setir (zigzag)
 // Lap cepat: bonus lap diskalakan terhadap kecepatan rata-rata lap itu. Lap
 // secepat LAP_REF_KMH dibayar penuh (LAP_REWARD di HUD, LAP_FIT_BONUS untuk
 // seleksi), lap yang lebih cepat dibayar lebih, yang lebih lambat kurang.
@@ -120,13 +132,16 @@ const XOVER = .35;                         // peluang anak penjelajah = kawin si
 const MIGRATE = .35;                       // peluang anak mulai dari otak juara
 const IMMIGRANT = .05;                     // peluang slot penjelajah diisi otak acak
 
-const SAVE_KEY = 'racing-ai-brain-v3';
+// v4: skala fitness berubah karena penalti zigzag. slotBest/champFit pada save
+// v3 tidak sebanding (selalu lebih tinggi), jadi save lama sengaja tidak dimuat
+// agar evolusi tidak terkunci. Otak lama tidak dapat dipakai sebagai induk.
+const SAVE_KEY = 'racing-ai-brain-v4';
 
 RA.CFG = {
   W, H,
   TRACK_W, CELL, GW, GH, TRACK_STR,
   N_CP, CP_REWARD, LAP_REWARD, LAP_FIT_BONUS, LAP_REF_KMH, LAP_SPEED_CAP,
-  CRASH_PEN, LINE_W, PACE_W, P1_REWARD, POS_W,
+  CRASH_PEN, LINE_W, PACE_W, ZIG_W, P1_REWARD, POS_W,
   NIN, NHID, NOUT, NW,
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
   POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, COLORS, NAMES,

@@ -89,6 +89,7 @@ if (process.env.LAP_SPEED_CAP) global.RA.CFG.LAP_SPEED_CAP = Number(process.env.
 if (process.env.CRASH_PEN) global.RA.CFG.CRASH_PEN = Number(process.env.CRASH_PEN);
 if (process.env.LINE_W) global.RA.CFG.LINE_W = Number(process.env.LINE_W);
 if (process.env.PACE_W) global.RA.CFG.PACE_W = Number(process.env.PACE_W);
+if (process.env.ZIG_W) global.RA.CFG.ZIG_W = Number(process.env.ZIG_W);
 if (process.env.P1_REWARD) global.RA.CFG.P1_REWARD = Number(process.env.P1_REWARD);
 if (process.env.POS_W) global.RA.CFG.POS_W = Number(process.env.POS_W);
 if (process.env.IMMIGRANT) global.RA.CFG.IMMIGRANT = Number(process.env.IMMIGRANT);
@@ -187,6 +188,8 @@ while (S.gen <= targetGen) {
     const dists = last.map(s => s.dist);
     const laps = last.map(s => s.laps);
     const lapKmh = Math.max(...last.map(s => s.lapKmh || 0));
+    const leadIdx = dists.indexOf(Math.max(...dists));
+    const lead = last[leadIdx];
     gens.push({
       gen: genBefore,
       slots: last,
@@ -196,7 +199,8 @@ while (S.gen <= targetGen) {
       fullCars: laps.filter(v => v >= 1).length,
       lapKmh,
       stepCount: prevStep + 1,
-      kmh: cur.spdN ? (cur.spdSum / cur.spdN) * KMH : 0
+      kmh: cur.spdN ? (cur.spdSum / cur.spdN) * KMH : 0,
+      leadZig: lead.dist > 1 ? (lead.zig || 0) / lead.dist : 0
     });
     cur = { spdSum: 0, spdN: 0 };
   }
@@ -242,6 +246,14 @@ console.log('tampilan 25 gen terakhir (rata-rata jarak terjauh):', visAvg.toFixe
 console.log('lap rata-rata per mobil (25 gen terakhir):', tailCarLaps.join(' '));
 const tailPos = tail.reduce((a, g) => a + g.slots.reduce((b, s) => b + (s.posPts || 0), 0) / POP, 0) / tail.length;
 console.log('reward posisi 25 gen terakhir (rata-rata per mobil):', tailPos.toFixed(1), 'poin');
+// zigzag = osilasi setir (sudah dihaluskan) per satuan jarak; penalti per lap
+// = zig × ZIG_W × N. Makin kecil, makin mulus jalur mobil.
+const tailZig = tail.reduce((a, g) => a + g.slots.reduce(
+  (b, s) => b + (s.dist > 1 ? (s.zig || 0) / s.dist : 0), 0) / POP, 0) / tail.length;
+console.log('zigzag 25 gen terakhir (Δsetir halus per jarak):', tailZig.toFixed(4),
+            '| penalti ~' + (tailZig * RA.CFG.ZIG_W * N).toFixed(1), 'poin/lap');
+const leadZigAvg = tail.reduce((a, g) => a + (g.leadZig || 0), 0) / tail.length;
+console.log('zigzag pemimpin 25 gen terakhir:', leadZigAvg.toFixed(4));
 
 console.log('\ngen | jarak (lap) | lap | km/j | lap km/j | step');
 const show = new Set([1, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 400, 500, targetGen]);
