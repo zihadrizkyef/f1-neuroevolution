@@ -4,7 +4,11 @@
 (function (RA) {
 "use strict";
 
-const { NIN, SENSE_ANG, SENSE_LEN, CAR_SCALE, PH, TRACK_W } = RA.CFG;
+const { NIN, SENSE_ANG, SENSE_LEN, SENSE_EXTRA, SIDE_ANG, SIDE_LEN, PREVIEW_K, PREVIEW_ANG,
+  CAR_SCALE, PH, TRACK_W } = RA.CFG;
+const USE_SIDE = SENSE_EXTRA === 'side' || SENSE_EXTRA === 'both';
+const USE_PREVIEW = SENSE_EXTRA === 'preview' || SENSE_EXTRA === 'both';
+const PREVIEW_AT = USE_SIDE ? 12 : 10;
 const { clamp } = RA.util;
 const { isTrack, cl, N } = RA.Track;
 
@@ -48,6 +52,28 @@ function sense(car) {
   while (herr > Math.PI) herr -= 2 * Math.PI;
   while (herr < -Math.PI) herr += 2 * Math.PI;
   s[9] = clamp(herr / .8, -1, 1);
+
+  // input tambahan eksperimen (SENSE_EXTRA); tidak aktif pada default
+  if (USE_SIDE) {
+    for (let i = 0; i < SIDE_ANG.length; i++) {
+      const a2 = car.psi + SIDE_ANG[i];
+      const sx = Math.cos(a2), sy = Math.sin(a2);
+      let hit = SIDE_LEN;
+      for (let d = 2; d <= SIDE_LEN; d += 2) {
+        if (!isTrack(car.x + sx * d, car.y + sy * d)) { hit = d; break; }
+      }
+      s[10 + i] = 1 - hit / SIDE_LEN;
+    }
+  }
+  if (USE_PREVIEW) {
+    for (let i = 0; i < PREVIEW_K.length; i++) {
+      const p = cl[(idx + PREVIEW_K[i]) % N], q = cl[(idx + PREVIEW_K[i] + 1) % N];
+      let da = Math.atan2(q.y - p.y, q.x - p.x) - tan;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      s[PREVIEW_AT + i] = clamp(da / PREVIEW_ANG, -1, 1);
+    }
+  }
   return s;
 }
 

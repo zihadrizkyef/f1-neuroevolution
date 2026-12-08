@@ -195,6 +195,15 @@ const SENSE_ANG = [-1.05, -.52, 0, .52, 1.05];
 // memperpanjang tanpa mengukur ulang: input yang makin jauh membuat sinyal
 // "tikungan dekat" makin kecil relatif terhadap noise.
 const SENSE_LEN = 220;
+// Eksperimen input otak tambahan (default 'none' = topologi 10 input apa adanya):
+// 'side' = 2 sinar ±90° berjangkauan pendek (SIDE_LEN, sampel 2 px),
+// 'preview' = 2 input arah trek ke depan (sudut tangen idx+k vs idx), 'both' = keduanya.
+// Mengubahnya juga mengubah NIN (lihat tools/headless.js) dan butuh bump SAVE_KEY.
+const SENSE_EXTRA = 'none';
+const SIDE_ANG = [-Math.PI / 2, Math.PI / 2];
+const SIDE_LEN = 40;
+const PREVIEW_K = [8, 20];                // titik garis tengah di depan (~9,5 px/titik)
+const PREVIEW_ANG = 1.2;                  // sudut (rad) yang dinormalisasi ke ±1
 const COLORS = ['#ef4444', '#38bdf8', '#fbbf24', '#a78bfa'];
 const NAMES = ['Merah', 'Biru', 'Kuning', 'Ungu'];
 
@@ -250,7 +259,7 @@ RA.CFG = {
   SLOW_KMH, SLOW_STEPS, SLOW_PEN, SLOW_GATE,
   NIN, NHID, NOUT, NW,
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
-  POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, COLORS, NAMES,
+  POP, MAX_STEPS, STALL_STEPS, SENSE_ANG, SENSE_LEN, SENSE_EXTRA, SIDE_ANG, SIDE_LEN, PREVIEW_K, PREVIEW_ANG, COLORS, NAMES,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT,
   RESTART_GENS, RESTART_N,
   SAVE_KEY

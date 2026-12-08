@@ -140,6 +140,15 @@ if (process.env.NHID) {
   C.NHID = Number(process.env.NHID);
   C.NW = C.NIN * C.NHID + C.NHID + C.NHID * C.NOUT + C.NOUT;
 }
+if (process.env.SENSE_EXTRA) {
+  // none | side | preview | both: tiap pilihan menambah 2 input (both = 4)
+  const C = global.RA.CFG;
+  C.SENSE_EXTRA = process.env.SENSE_EXTRA;
+  C.NIN = 10 + (C.SENSE_EXTRA === 'both' ? 4 : C.SENSE_EXTRA === 'none' ? 0 : 2);
+  C.NW = C.NIN * C.NHID + C.NHID + C.NHID * C.NOUT + C.NOUT;
+}
+if (process.env.PREVIEW_ANG) global.RA.CFG.PREVIEW_ANG = Number(process.env.PREVIEW_ANG);
+if (process.env.SIDE_LEN) global.RA.CFG.SIDE_LEN = Number(process.env.SIDE_LEN);
 if (process.env.NIN) {
   const C = global.RA.CFG;
   C.NIN = Number(process.env.NIN);

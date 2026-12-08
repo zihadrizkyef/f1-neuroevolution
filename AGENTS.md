@@ -454,6 +454,24 @@ poin sektor) — berguna untuk melihat apakah mobil terjebak di lap lambat.
   400 gen: generasi berlap 224 → 149–168, kecepatan lap 25 gen terakhir 85,6 → 60–64
   km/j). Gerbang ini yang membuat kedua penalti praktis gratis untuk pembelajaran
   (224 generasi berlap, kecepatan lap 85,6 → 82,8 km/j pada uji 20 seed).
+- **Jangan menambah input otak (sinar samping / pratinjau trek) tanpa mengukur.** Diukur
+  2026-12-08, 20 seed (1–20) × 400 gen, `SENSE_EXTRA` di `js/config.js` (default `'none'`;
+  override headless `SENSE_EXTRA=none|side|preview|both`, juga `SIDE_LEN`, `PREVIEW_ANG`).
+  Semua varian kalah dari baseline NIN 10:
+
+  | varian | seed lap | lap pertama (rata-rata gen) | gen berlap | 4 mobil lap | km/j lap 25 gen akhir | tampilan | lap/mobil |
+  |---|---|---|---|---|---|---|---|
+  | baseline (NIN 10) | 18/20 | 136,8 | 237,2 | 126,6 | 92,7 | 1,68 | 0,81 |
+  | A: 2 sinar ±90° (40 px, sampel 2 px; NIN 12) | 18/20 | 163,1 | 213,6 | 116,1 | 85,1 | 1,47 | 0,73 |
+  | A': sinar ±90° 25 px | 17/20 | 166,9 | 192,3 | 100,8 | 77,7 | 1,37 | 0,65 |
+  | B: pratinjau arah trek idx+8/+20 (÷1,2; NIN 12) | 3/20 | 200,7 | 30,0 | 15,9 | 14,4 | 0,41 | 0,12 |
+  | B': pratinjau ÷3 (nilai lebih kecil) | 8/20 | 186,1 | 85,7 | 43,1 | 43,1 | 0,88 | 0,39 |
+  | A+B (NIN 14) | 5/20 | 204,4 | 49,0 | 26,6 | 23,0 | 0,51 | 0,18 |
+
+  Pratinjau trek sangat merusak (hanya 3/20 seed bisa lap): input ekstra yang bernilai
+  besar di tikungan mengganggu penemuan lap pertama, sama seperti sensor lawan. Sinar
+  samping lebih ringan tetapi tetap lebih buruk. Mobil sudah punya `s[8]` (offset) dan
+  `s[9]` (selisih arah) plus sinar 220 px yang melihat tikungan lebih awal.
 - **Jangan memberi mobil sensor lawan.** Percobaan menambah input jarak/arah mobil
   terdekat (NIN 10→12, baik jangkauan 220 px maupun 60/30 px) menurunkan kualitas
   evolusi: generasi berlap 224 → 114–155, kecepatan lap 85,6 → 71,7–82,9 km/j, tampilan
