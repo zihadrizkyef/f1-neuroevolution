@@ -27,7 +27,9 @@ daftar koordinat.
 
 Tidak perlu instalasi apa pun. Progres latihan disimpan di `localStorage`
 (key `racing-ai-brain-v10`: populasi berikutnya, otak juara, dan elit tiap slot);
-tombol **Reset** menghapusnya.
+tombol **Reset** menghapusnya. Snapshot otak juga bisa di-commit ke
+`data/brains.js` supaya laptop lain memakai otak yang sama (lihat bagian
+**Berbagi otak antar laptop**).
 
 ## Struktur file
 
@@ -41,9 +43,10 @@ tombol **Reset** menghapusnya.
 | `js/brain.js` | MLP `NIN→NHID→NOUT`: `random`, `forward`, `mutate`, `crossover`. |
 | `js/car.js` | Fisika mobil (bicycle model + friction circle), bekas ban, deteksi keluar aspal. Memanggil `RA.Sensors.read` lalu `RA.Brain.forward`. |
 | `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, progres/rekor, `stepCar`, `simStep`, `evolve` (juara + elit slot), reset rekor. **Fitness = jarak.** |
-| `js/storage.js` | Serialisasi populasi + juara + elit slot + rekor ke `localStorage` (`save`, `load`, `applySaved`, `clear`, `updateNote`). |
+| `js/storage.js` | Serialisasi populasi + juara + elit slot + rekor ke `localStorage` (`save`, `load`, `applySaved`, `clear`, `updateNote`), plus snapshot `data/brains.js` (`download`, `importText`). |
 | `js/render.js` | Semua gambar kanvas + sparkline: `init`, `render`, `skid`, `clearMarks`, `spark`. Sensor tidak digambar (input abstrak, bukan sinar). |
-| `js/main.js` | Render loop, kartu HUD **per mobil**, tombol kontrol (termasuk kecepatan 1–100×), bootstrap (muat otak tersimpan / mulai baru). |
+| `js/main.js` | Render loop, kartu HUD **per mobil**, tombol kontrol (termasuk kecepatan 1–100×, unduh/impor otak), bootstrap (muat otak tersimpan / mulai baru). |
+| `data/brains.js` | Snapshot otak yang **di-commit** (classic script yang mengisi `window.RA_SAVED_BRAIN`). Kosong = `null`. Dimuat sebelum `js/storage.js`. |
 | `tools/headless.js` | Alat bantu Node: jalankan ratusan generasi tanpa browser (stub DOM/canvas) untuk mengukur evolusi. |
 | `track-from-svg.py` | Offline: parse path SVG → resample → relax → tulis `track_data.json`. **Tidak** dipakai saat runtime. |
 | `track_data.json` | Artefak sementara dari script Python (tidak ada di repo sampai script dijalankan). Tidak dibaca oleh aplikasi. |
@@ -71,6 +74,7 @@ config ─→ track ─→ sensors ─→ brain ─→ car ─→ sim ─→ sto
                      └──────────────────┴───────┴────────┴──→ render (butuh Sim.state)
                                                                    │
                                                                  main (merangkai semua)
+data/brains.js (snapshot, classic script) ────────────────────────→ storage
 ```
 
 - `config.js` tidak boleh bergantung pada modul lain.
@@ -250,12 +254,31 @@ sinkron.
   setiap kali `NIN`/topologi atau skala fitness berubah. `load()` juga menolak otak
   dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
 
+### Berbagi otak antar laptop
+- Otak tidak pernah masuk git secara otomatis. Snapshot dibagikan lewat file
+  **`data/brains.js`** yang di-commit: satu file classic script berisi
+  `window.RA_SAVED_BRAIN = { ... };` dengan skema **identik** dengan isi `localStorage`.
+- Alur: tombol **Unduh otak** (`Storage.download()`) mengunduh `brains.js` → timpa
+  `data/brains.js` → `git add`/commit/push → di laptop lain `git pull` + buka halaman.
+  Tombol **Impor otak** (`Storage.importText()`) memuat file yang sama tanpa git
+  (menulis ke `localStorage`, lalu reload).
+- Urutan pemilihan di `load()`: snapshot dengan **gen lebih tinggi** menang; bila
+  seri, `localStorage` menang (latihan lokal tidak ditimpa). Snapshot dengan `NW`/`POP`
+  beda diabaikan diam-diam, jadi aman bila `SAVE_KEY` di-bump nanti.
+- **Reset** menulis penanda `racing-ai-brain-v10-skip-bundle` berisi gen snapshot yang
+  dilewati, supaya reload setelah Reset tetap mulai gen 1. Snapshot baru dengan gen
+  berbeda tetap dimuat.
+- `download()` memakai `snapshot()` yang sama dengan `save()`, jadi daftar field tidak
+  boleh diduplikasi. Bobot tetap presisi penuh; jangan membulatkan saat mengunduh.
+- File snapshot berukuran beberapa KB (≤13 otak × 74 bobot). Jangan menaruh riwayat
+  snapshot lama di repo; cukup satu file terbaru.
+
 ### UI & render
 - Bahasa antarmuka **Indonesia**. Jika mengubah aturan, perbarui juga teks blok `.reward`
   dan `.note` di `index.html` agar dokumentasi di layar tidak menyesatkan.
 - ID elemen yang dipakai `js/main.js`: `c`, `spark`, `hGen`, `hLap` (dengan `statLap`),
-  `hAlive`, `huds`, `bPause`, `bReset`, `saveNote`, tombol `.spd`.
-  Jaga sinkronisasi saat mengubah markup.
+  `hAlive`, `huds`, `bPause`, `bReset`, `bExport`, `bImport`, `bImportFile`, `shareNote`,
+  `saveNote`, tombol `.spd`. Jaga sinkronisasi saat mengubah markup.
 - HUD per mobil **dibangun dinamis** oleh `main.js` ke dalam `#huds` dari
   `COLORS`/`NAMES` (`POP` kartu `.car-card`, nilai dicari lewat `[data-f=...]`).
   Jangan menduplikasi markup kartu di `index.html`.
@@ -286,8 +309,13 @@ Tidak ada test otomatis. Setelah perubahan:
    generasi baru.
 4. Biarkan sampai generasi ≥ 5, lalu reload halaman untuk memastikan `localStorage`
    memuat otak tiap mobil dan tidak crash. Setelah `Reset`, reload harus kembali ke
-   generasi 1.
-5. Untuk perubahan trek: pastikan mobil start menghadap arah balap dan tidak langsung mati.
+   generasi 1 (termasuk saat `data/brains.js` berisi snapshot — lihat penanda skip).
+5. Uji berbagi otak: klik **Unduh otak**, pastikan file `brains.js` berisi
+   `window.RA_SAVED_BRAIN`, timpa `data/brains.js`, reload, dan generasi di HUD sama
+   dengan snapshot. Lalu **Impor otak** dari file yang sama dan pastikan halaman
+   reload ke generasi tersebut. Hapus `localStorage` di devtools → reload harus tetap
+   memuat snapshot repo.
+6. Untuk perubahan trek: pastikan mobil start menghadap arah balap dan tidak langsung mati.
 
 Untuk perubahan evolusi/fisika/sensor, ukur dulu tanpa browser:
 
@@ -359,3 +387,10 @@ Override eksperimen lewat env: `SENSORS` (mis. `offset,heading` atau
   slot hilang setiap reload.
 - `Sim.evolve()` memanggil `RA.Storage.save()`. Saat menguji `sim.js` tanpa memuat
   `storage.js`, sediakan stub `RA.Storage.save` agar tidak error.
+- **Jangan menyalin isi `data/brains.js` ke `localStorage` saat build.** Pemilihan
+  snapshot dilakukan `Storage.load()` (gen tertinggi menang); menulis paksa ke
+  `localStorage` akan menimpa latihan lokal yang lebih baru.
+- **Jangan mengosongkan `data/brains.js` tanpa memahami efeknya di laptop lain.**
+  Laptop dengan `localStorage` lama tetap jalan, tetapi instalasi baru kembali acak.
+  Bila `NIN` berubah, snapshot lama otomatis diabaikan (bentuk bobot beda); tidak
+  perlu menghapus file, cukup timpa dengan snapshot baru setelah latihan.

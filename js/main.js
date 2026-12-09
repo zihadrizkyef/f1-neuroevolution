@@ -173,6 +173,46 @@ document.getElementById('bReset').onclick = () => {
   RA.Storage.updateNote();
 };
 
+// ── berbagi otak antar laptop lewat repo ──
+// browser tidak bisa menulis ke disk sendiri, jadi alurnya: unduh → timpa
+// data/brains.js → commit & push → git pull di laptop lain.
+const shareNote = document.getElementById('shareNote');
+function tell(msg, bad) {
+  if (!shareNote) return;
+  shareNote.hidden = !msg;
+  shareNote.textContent = msg || '';
+  shareNote.style.color = bad ? '#f87171' : '#5f7d92';
+}
+
+const bExport = document.getElementById('bExport');
+if (bExport) bExport.onclick = () => {
+  if (!RA.Storage.download()) {
+    tell('Belum ada otak untuk diunduh — tunggu sampai generasi pertama selesai.', true);
+    return;
+  }
+  tell('brains.js terunduh. Timpa data/brains.js dengan file itu, lalu commit & push. ' +
+    'Di laptop lain: git pull dan buka halaman — otak langsung dipakai.');
+};
+
+const bImport = document.getElementById('bImport');
+const bImportFile = document.getElementById('bImportFile');
+if (bImport && bImportFile) {
+  bImport.onclick = () => bImportFile.click();
+  bImportFile.onchange = () => {
+    const f = bImportFile.files && bImportFile.files[0];
+    if (!f) return;
+    f.text().then(txt => {
+      if (!confirm('Pakai otak dari file ini? Progres yang tersimpan di browser ini akan diganti.')) return;
+      if (!RA.Storage.importText(txt)) {
+        tell('File otak tidak dikenali atau dibuat oleh versi lain.', true);
+        return;
+      }
+      location.reload();
+    }).catch(() => tell('Gagal membaca file.', true));
+    bImportFile.value = '';
+  };
+}
+
 // Simpan juga saat halaman ditinggalkan (Ctrl+R, tutup tab, pindah tab). Simpan
 // berkala di Sim.evolve() hanya tiap 5 generasi, jadi tanpa ini refresh di
 // tengah generasi bisa membuang beberapa generasi terakhir. state.nextBrains
