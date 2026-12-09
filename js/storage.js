@@ -17,6 +17,7 @@ let source = 'local';   // 'local' | 'bundle' — dari mana load() terakhir meng
 function snapshot() {
   const S = RA.Sim.state;
   return {
+    key: SAVE_KEY,          // versi skema + skala fitness; dibandingkan di applySaved
     gen: S.gen,
     best: Math.round(S.bestEver),
     bestScore: isFinite(S.bestScore) ? +S.bestScore.toFixed(2) : null,
@@ -102,10 +103,24 @@ function load() {
   return local;
 }
 
-// rekor & skor per mobil disimpan di state; gen/hist/otak diurus main.js
+// rekor & skor per mobil disimpan di state; gen/hist/otak diurus main.js.
+// Snapshot tanpa `key` (atau key versi lain) dibuat saat skala fitness berbeda
+// (mis. v10 = jarak murni). Otaknya tetap dipakai, tetapi angka fitness-nya
+// TIDAK diwarisi: nilai lama yang lebih tinggi bisa mengunci evolusi. Jadi
+// memori fitness di-reset, bukan otaknya yang dibuang.
 function applySaved(saved) {
   const S = RA.Sim.state;
-  if (typeof saved.bestScore === 'number') S.bestScore = saved.bestScore;
+  const fitOk = saved.key === SAVE_KEY;
+  if (!fitOk) {
+    S.bestScore = -Infinity;
+    S.slotBest.fill(-Infinity);
+    S.slotEliteFit.fill(-Infinity);
+    S.champFit = -Infinity;
+    S.champStarted = false;
+    S.champWarmup = 0;
+  }
+
+  if (fitOk && typeof saved.bestScore === 'number') S.bestScore = saved.bestScore;
   if (typeof saved.bestLap === 'number' && saved.bestLap > 0) {
     S.bestLap = saved.bestLap;
     if (saved.bestLapName) S.bestLapName = saved.bestLapName;
@@ -117,7 +132,7 @@ function applySaved(saved) {
       if (typeof v === 'number' && v > 0) S.bestSector[k] = v;
     }
   }
-  if (Array.isArray(saved.slotBest)) {
+  if (fitOk && Array.isArray(saved.slotBest)) {
     for (let i = 0; i < POP && i < saved.slotBest.length; i++) {
       const v = saved.slotBest[i];
       if (typeof v === 'number') S.slotBest[i] = v;
@@ -138,7 +153,7 @@ function applySaved(saved) {
   };
   readBrains(saved.bestBrains, S.bestBrains);
   readBrains(saved.slotElite, S.slotElite);
-  if (Array.isArray(saved.slotEliteFit)) {
+  if (fitOk && Array.isArray(saved.slotEliteFit)) {
     for (let i = 0; i < POP && i < saved.slotEliteFit.length; i++) {
       if (typeof saved.slotEliteFit[i] === 'number') S.slotEliteFit[i] = saved.slotEliteFit[i];
     }
@@ -146,9 +161,11 @@ function applySaved(saved) {
   // juara global: supaya setelah reload mobil juara tetap tampil dari awal
   if (Array.isArray(saved.champ) && saved.champ.length === NW) {
     S.champBrain = Float32Array.from(saved.champ);
-    if (typeof saved.champFit === 'number') S.champFit = saved.champFit;
+    if (fitOk) {
+      if (typeof saved.champFit === 'number') S.champFit = saved.champFit;
+      if (saved.champStarted) S.champStarted = true;
+    }
     if (typeof saved.champSlot === 'number') S.champSlot = saved.champSlot % POP;
-    if (saved.champStarted) S.champStarted = true;
   }
 }
 

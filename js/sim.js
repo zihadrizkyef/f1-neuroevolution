@@ -2,10 +2,11 @@
 // State balapan global (RA.Sim.state), timer checkpoint/lap, satu langkah
 // simulasi, dan seleksi generasi.
 //
-// Baseline titik nol: tidak ada reward maupun punishment. Fitness = jarak
-// tempuh (titik garis tengah) saja. Checkpoint dan lap tetap dicatat untuk HUD
-// dan pemicu fase juara, tetapi tidak memberi poin. Mati karena keluar aspal
-// tidak dihukum; episode berhenti karena mobil tidak bisa lagi maju.
+// Baseline fitness = jarak tempuh (titik garis tengah) ditambah reward shaping
+// kecil dari blok FIT (js/config.js): bonus kecepatan saat maju, penalti slip,
+// penalti tepi, dan bonus checkpoint. Semua suku memakai satuan poin yang sama,
+// jadi fitness tidak bisa didominasi salah satu komponen. Mati karena keluar
+// aspal tidak dihukum; episode berhenti karena mobil tidak bisa lagi maju.
 (function (RA) {
 "use strict";
 
@@ -81,6 +82,7 @@ function makeCars(brains) {
       bestLap: Infinity,  // lap tercepat mobil ini pada generasi berjalan
       laps: 0,            // jumlah lap selesai pada generasi berjalan
       stepsAlive: 0,      // langkah selama mobil masih di aspal (statistik)
+      fit: 0,             // fitness ber-shaping (jarak + FIT), dipilih evolve()
       score: 0
     });
   }
@@ -96,15 +98,24 @@ function resetRace(brains) {
 }
 
 // ── skor ──
-// Satu-satunya ukuran sekarang: jarak tempuh sepanjang garis tengah. Skor HUD
-// dan fitness seleksi sengaja identik supaya apa yang terlihat = apa yang
-// dipilih evolusi.
+// Skor HUD dan fitness seleksi sengaja identik supaya apa yang terlihat = apa
+// yang dipilih evolusi. Basisnya jarak tempuh; FIT menambah/mengurangi sedikit.
 function scoreOf(car) {
-  return car.dist;
+  return car.fit;
 }
 
 function fitnessOf(car) {
-  return car.dist;
+  return car.fit;
+}
+
+// Skala bonus kecepatan dari curriculum. Dibaca saat dipanggil (bukan
+// didestrukturisasi saat load) supaya jadwal per generasi dan override env
+// headless benar-benar berlaku. Skala hanya boleh naik (lihat config.js).
+function speedScale() {
+  const cur = RA.CFG.CURRICULUM;
+  if (!cur || !cur.on) return 1;
+  for (const s of cur.steps) if (state.gen <= s.gen) return s.speedScale;
+  return 1;
 }
 
 // kecepatan rata-rata sebuah lap (langkah → km/j). 0 bila belum ada lap.
@@ -113,8 +124,9 @@ function lapKmh(lapT) {
   return isFinite(lapT) && lapT > 0 ? (LEN / lapT) * KMH : 0;
 }
 
-// Checkpoint lewat: catat waktu sektor dan, untuk start/finish, tutup lap.
-// Tidak ada poin yang dibayarkan.
+// Checkpoint lewat: catat waktu sektor, tutup lap di start/finish, dan bayar
+// bonus progres. Bonus checkpoint mencegah mobil berputar di tempat untuk
+// farming bonus kecepatan (blueprint bagian 4).
 function crossCp(car) {
   const S = state;
   const k = car.cpPtr;
@@ -152,6 +164,7 @@ function crossCp(car) {
   } else {
     if (secT < S.bestSector[k]) { S.bestSector[k] = secT; S.cpFlash[k] = 45; }
   }
+  car.fit += RA.CFG.FIT.W_CP;               // bonus progres (bukan penalti)
   car.score = scoreOf(car);
 }
 
@@ -172,7 +185,7 @@ function stepCar(car) {
   car.dist += d;
   car.idx = ni;
 
-  // checkpoint yang terlewati ke depan → catat waktu sektor
+  // checkpoint yang terlewati ke depan → catat waktu sektor + bonus progres
   if (d > 0) {
     for (let s = 1; s <= d; s++) {
       if ((oldIdx + s) % N === CP[car.cpPtr]) {
@@ -181,6 +194,22 @@ function stepCar(car) {
       }
     }
   }
+
+  // basis skor: kemajuan nyata sepanjang garis tengah (satuan poin)
+  car.fit += d;
+
+  // ── reward shaping (semua suku dalam satuan poin garis tengah) ──
+  // Bonus kecepatan hanya dibayar saat mobil benar-benar maju (d > 0), jadi
+  // berputar di tempat tidak bisa farming. Penalti dikalikan v sehingga nol
+  // saat mobil diam — mobil yang berhenti tidak boleh mengalahkan mobil yang
+  // maju lalu keluar aspal.
+  const F = RA.CFG.FIT;
+  const m = RA.Sensors.measure(car);
+  const v = m.speed01;
+  const edge = Math.max(0, Math.abs(m.offset) - F.EDGE_T0);
+  car.fit += F.W_SPEED * speedScale() * v * (d > 0 ? d : 0)
+           - F.W_SLIP * Math.abs(m.heading) * v
+           - F.W_EDGE * edge * v;
   car.score = scoreOf(car);
 }
 

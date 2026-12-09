@@ -127,6 +127,15 @@ if (process.env.SENSORS) {
 }
 // Jarak pandang lookahead (titik garis tengah)
 if (process.env.LOOK_NEAR) global.RA.CFG.SENSOR_TUNE.lookNear = Number(process.env.LOOK_NEAR);
+// Bobot reward shaping (js/config.js). Contoh:
+//   W_SLIP=0.2 W_CP=4 node tools/headless.js 300 1
+//   W_SPEED=0 W_SLIP=0 W_EDGE=0 W_CP=0 node tools/headless.js 300 1   (baseline)
+for (const k of ['W_SPEED', 'W_SLIP', 'W_EDGE', 'W_CP']) {
+  if (process.env[k] !== undefined) global.RA.CFG.FIT[k] = Number(process.env[k]);
+}
+if (process.env.CURRICULUM) {
+  global.RA.CFG.CURRICULUM.on = process.env.CURRICULUM !== 'off';
+}
 
 for (const name of ['track', 'sensors', 'brain', 'car', 'sim', 'storage']) load(name);
 
@@ -195,6 +204,7 @@ while (S.gen <= targetGen) {
       gen: genBefore,
       slots: last,
       maxDist: Math.max(...dists),
+      maxFit: Math.max(...last.map(s => s.fit)),
       laps: Math.max(...laps),
       lapCars: laps.filter(v => v > 0).length,
       fullCars: laps.filter(v => v >= 1).length,
@@ -250,11 +260,13 @@ console.log('lap tercepat 25 gen terakhir (rata-rata):', tailLapKmh.toFixed(1), 
 console.log('slotBest per mobil  :', Array.from(S.slotBest, v => isFinite(v) ? (v / N).toFixed(2) : '—').join(' '));
 const tail = gens.slice(-25);
 const visAvg = tail.reduce((a, g) => a + g.maxDist, 0) / tail.length / N;
+const fitAvg = tail.reduce((a, g) => a + g.maxFit, 0) / tail.length;
 const tailCarLaps = Array.from({ length: POP }, (_, i) => {
   const v = tail.reduce((a, g) => a + (g.slots[i] ? g.slots[i].laps : 0), 0) / tail.length;
   return v.toFixed(2);
 });
 console.log('tampilan 25 gen terakhir (rata-rata jarak terjauh):', visAvg.toFixed(2), 'lap');
+console.log('skor 25 gen terakhir (rata-rata, poin):', fitAvg.toFixed(0));
 console.log('lap rata-rata per mobil (25 gen terakhir):', tailCarLaps.join(' '));
 
 console.log('\ngen | jarak (lap) | lap | km/j | lap km/j | step');

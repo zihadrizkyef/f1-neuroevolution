@@ -5,9 +5,10 @@ keputusan, dan bagaimana keputusan itu diseleksi dari generasi ke generasi.
 Semua angka sumber ada di `js/config.js`; dokumen ini menjelaskan **mengapa**
 angkanya begitu dan **cara mengubahnya dengan aman**.
 
-Ringkas: **sensor → MLP 3→12→2 → gas/setir → fisika → jarak tempuh → evolusi.**
-Tidak ada reward, penalti, atau pratinjau trek. Satu-satunya sinyal seleksi
-adalah jarak tempuh sepanjang garis tengah.
+Ringkas: **sensor → MLP 3→12→2 → gas/setir → fisika → jarak (+ shaping) → evolusi.**
+Fitness bisa ditambah bonus kecepatan, penalti slip/tepi, dan bonus checkpoint
+(blok `FIT`), tetapi **bobot default 0**: 20 seed × 300 generasi belum menunjukkan
+kombinasi yang mengalahkan jarak murni. Lihat bagian "Fitness ber-shaping".
 
 ## Alur data
 
@@ -34,7 +35,7 @@ adalah jarak tempuh sepanjang garis tengah.
               RA.Sim.stepCar: nearestIdx → dist, checkpoint, lap
                                        │
                                        ▼
-        gen selesai → RA.Sim.evolve: fitness = dist → populasi berikutnya
+        gen selesai → RA.Sim.evolve: fitness = dist + FIT → populasi berikutnya
 ```
 
 Pemisahan tanggung jawab:
@@ -152,8 +153,49 @@ Dua fase, diimplementasikan di `js/sim.js`:
    slot asalnya; slot lain memakai elit slot atau juara dengan mutasi kecil;
    generasi genap menjalankan elit apa adanya.
 
-Fitness = jarak tempuh (`car.dist`, satuan titik garis tengah; 1 lap ≈ `N`).
-Tidak ada bonus lap, penalti waktu, atau penalti keluar aspal.
+Fitness = jarak tempuh (`car.dist`, satuan titik garis tengah; 1 lap ≈ `N`)
+ditambah reward shaping opsional dari blok `FIT`. Bobot default 0, jadi
+fitness = jarak sampai ada kombinasi yang menang di pengukuran.
+
+## Fitness ber-shaping
+
+Blueprint F1 (speed/slip/edge/checkpoint) diterjemahkan ke satuan poin garis
+tengah, bukan "per frame". `js/sim.js` menambah `car.fit` tiap langkah:
+
+```
+car.fit += d                                                  // basis: progres
+         + W_SPEED · v · max(0, d)                            // hanya saat maju
+         − W_SLIP  · |heading| · v                            // per langkah
+         − W_EDGE  · max(0, |offset| − EDGE_T0) · v           // per langkah
+         + W_CP    (saat melewati checkpoint; 12×/lap)
+```
+
+- `v` = sensor `speed` (0..1), `heading`/`offset` = ±1, `d` = perubahan index
+  garis tengah pada langkah itu. Semua suku memakai satuan poin yang sama.
+- **Penalti dikalikan `v`**: mobil yang berhenti tidak mendapat fitness lebih
+  baik daripada mobil yang maju lalu keluar aspal — jebakan yang sudah
+  tercatat. Bonus kecepatan digerbang `d > 0` supaya berputar di tempat tidak
+  bisa farming.
+- `RA.Sensors.measure(car)` dihitung dari `IMPL` sensor yang sama; `sim.js`
+  tidak menduplikasi rumus normalisasi.
+- `CURRICULUM` hanya bisa **menaikkan** `W_SPEED` secara monoton. Skala yang
+  turun akan membuat `slotBest`/`champFit` lama lebih tinggi dari yang bisa
+  dicapai, dan evolusi terkunci.
+
+Hasil ukur (20 seed × 300 gen, `W_SPEED`/`W_EDGE` = 0 kecuali disebut):
+
+| Konfigurasi | Bisa lap | Rata-rata jarak | Km/j lap 25 gen terakhir |
+|---|---|---|---|
+| tanpa shaping (default) | 20/20 | **1,75 lap** | **97,7** |
+| `W_SLIP=0.1` | 20/20 | 1,73 lap | 96,0 |
+| `W_SLIP=0.1, W_CP=2` | 20/20 | 1,74 lap | 96,7 |
+| `W_SPEED=0.15, W_SLIP=0.2, W_EDGE=0.15, W_CP=4` | 17/20 | 1,75 lap | 98,3 |
+| `W_EDGE=0.15` sendirian | 19/20 | — | — |
+
+Keempat suku sudah diimplementasikan dan bisa diukur, tetapi belum ada yang
+mengalahkan jarak murni; bobot default 0 sampai ada data baru. Penalti tepi
+paling meragukan: mobil sudah mati saat menyentuh tepi, jadi hukumannya
+tumpang tindih dengan aturan episode.
 
 Detail aturan evolusi ada di `AGENTS.md`; dokumen ini tidak menduplikasinya.
 
@@ -188,13 +230,16 @@ Jangan mengulang percobaan ini tanpa alasan baru:
 | Sensor lawan / posisi mobil lain | Tidak relevan: tidak ada tabrakan, dan di versi sebelumnya input ini merusak pembelajaran. |
 | Lidar / raycast ke tepi aspal | Belum diuji di versi ini. Di trek selebar konstan dengan garis tengah diketahui, informasinya tumpang tindih dengan `offset`+`heading`; hanya berguna bila garis tengah dicabut agar otak bisa digeneralisasi. |
 | Posisi absolut `x,y` atau indeks checkpoint | Membocorkan jawaban dan overfit ke satu `TRACK_STR`. |
-| Penalti waktu / penalti keluar aspal | Membuat mobil yang diam lebih baik daripada mobil yang maju lalu keluar. |
+| Penalti waktu / penalti keluar aspal yang diskalakan sisa jarak | Membuat mobil yang diam lebih baik daripada mobil yang maju lalu keluar. Berbeda dengan shaping per langkah di atas yang dikalikan kecepatan (nol saat diam) dan tetap berada di bawah jarak. |
+| Reward shaping dense (speed/slip/edge/checkpoint) dengan bobot besar | 17/20 seed lap (macet di hairpin) pada kombinasi penuh. Dalam satuan poin, bobot besar mendominasi jarak dan merusak fase penemuan. |
 
 ## Cara mengukur
 
 ```bash
 node tools/headless.js 300 1
 SENSORS=offset,heading,speed,lookNear node tools/headless.js 300 1
+W_SLIP=0.1 W_CP=2 node tools/headless.js 300 1          # reward shaping
+CURRICULUM=on node tools/headless.js 300 1              # jadwal bonus kecepatan
 SENSORS=none node tools/headless.js 300 1        # baseline tanpa sensor
 LOOK_NEAR=11 node tools/headless.js 300 1        # ubah jarak pandang
 TRACE=250 node tools/headless.js 300 1           # hasil tiap mobil per generasi

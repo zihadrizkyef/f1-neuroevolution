@@ -4,8 +4,8 @@
 //
 // SENSOR: daftar input otak hidup di SENSOR_SPEC (di bawah). `NIN` dihitung
 // dari daftar itu, bukan ditulis manual, sehingga jumlah input dan implementasi
-// di js/sensors.js tidak mungkin berbeda. Belum ada reward/punishment:
-// seleksi tetap memakai jarak tempuh saja.
+// di js/sensors.js tidak mungkin berbeda. Fitness seleksi = jarak tempuh +
+// reward/penalti kecil (blok FIT); semua dalam satuan poin garis tengah.
 (function (RA) {
 "use strict";
 
@@ -122,9 +122,48 @@ const IMMIGRANT = .05;                     // peluang slot penjelajah diisi otak
 const RESTART_GENS = 80;
 const RESTART_N = 2;
 
-// v10: sensor dikembalikan sebagai modul terpisah (3 sensor aktif → NW = 74).
-// Bentuk bobot berubah, jadi save v9 tidak dimuat.
-const SAVE_KEY = 'racing-ai-brain-v10';
+// ── reward shaping (fitness) ──
+// Semua bobot dinyatakan dalam POIN GARIS TENGAH, bukan "per frame" seperti
+// angka blueprint. 1 lap ≈ N = 322 poin; baseline jarak terbaik ≈ 1,75 lap.
+//
+//   bonus_kecepatan = W_SPEED * v * d          (hanya saat d > 0 / maju)
+//   penalti_slip    = W_SLIP  * |heading| * v  (per langkah; 0 saat diam)
+//   penalti_tepi    = W_EDGE  * (|offset|-EDGE_T0)+ * v
+//   bonus_checkpoint = W_CP    per checkpoint  (12 per lap)
+//
+// v = sensor kecepatan 0..1, heading/offset = ±1 (lihat js/sensors.js).
+//
+// HASIL UKUR 20 seed × 300 gen (lihat docs/AI-ARCHITECTURE.md): tidak ada
+// kombinasi yang mengalahkan jarak murni. Baseline 20/20 seed lap, rata-rata
+// 1,75 lap, 97,7 km/j. Slip 0,1 → 20/20, 1,73 lap, 96,0 km/j; slip 0,1 + CP 2
+// → 20/20, 1,74 lap, 96,7 km/j; kecepatan 0,15/tepi 0,15 → 17/20 seed (macet
+// di hairpin). Karena itu bobot default 0: mekanismenya ada dan bisa diukur,
+// tetapi belum dipakai sampai ada kombinasi yang menang. Nyalakan lewat env
+// headless (W_SLIP=... W_CP=...) untuk eksperimen.
+const FIT = {
+  W_SPEED: 0,
+  W_SLIP: 0,
+  W_EDGE: 0,
+  EDGE_T0: 0.7,           // penalti tepi baru aktif setelah 70% menuju tepi
+  W_CP: 0
+};
+
+// Curriculum learning (tips F1 di blueprint): bonus kecepatan dikecilkan di
+// awal supaya otak belajar mengerem dulu, lalu dinaikkan bertahap. Skala HARUS
+// monoton naik: fitness yang disimpan (slotBest/champFit) dibandingkan lintas
+// generasi, jadi skala yang turun akan mengunci evolusi.
+const CURRICULUM = {
+  on: false,              // nyalakan hanya bila baseline macet (ukur headless)
+  steps: [
+    { gen: 50,        speedScale: .3 },
+    { gen: 100,       speedScale: .7 },
+    { gen: Infinity,  speedScale: 1 }
+  ]
+};
+
+// v11: fitness ber-shaping (jarak + bonus/penalti). Skala fitness berubah,
+// jadi slotBest/champFit v10 tidak dibandingkan lagi.
+const SAVE_KEY = 'racing-ai-brain-v11';
 
 RA.CFG = {
   W, H,
@@ -135,7 +174,7 @@ RA.CFG = {
   CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT,
-  RESTART_GENS, RESTART_N,
+  RESTART_GENS, RESTART_N, FIT, CURRICULUM,
   SAVE_KEY
 };
 RA.util = { clamp, gauss };

@@ -11,11 +11,14 @@ folder `js/`, tetapi semuanya tetap **classic script** (`<script src>`, bukan ES
 supaya halaman tetap bisa dibuka langsung dengan double-click `index.html`.
 
 **Status sekarang: sensor dasar sudah masuk (NIN = 3, NW = 74).** Otak membaca
-simpangan dari garis tengah, selisih arah mobil vs trek, dan kecepatan. Reward/penalti
-tetap tidak ada: seleksi memakai **jarak tempuh saja**. Checkpoint/lap dicatat untuk HUD
-dan pemicu fase juara, tetapi tidak memberi poin. Detail rumus, normalisasi, dan hasil
-ablasi ada di [`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md); ukur dampak setiap
-perubahan sensor dengan `tools/headless.js` (≥20 seed).
+simpangan dari garis tengah, selisih arah mobil vs trek, dan kecepatan. Fitness
+seleksi = jarak + reward shaping opsional (blok `FIT`: bonus kecepatan, penalti
+slip, penalti tepi, bonus checkpoint), tetapi **bobot default 0** karena 20 seed ×
+300 gen belum ada kombinasi yang mengalahkan jarak murni. Checkpoint/lap tetap
+dicatat untuk HUD dan pemicu fase juara; bonus checkpoint hanya berlaku bila
+`W_CP > 0`. Detail rumus, normalisasi, dan hasil ukur ada di
+[`docs/AI-ARCHITECTURE.md`](docs/AI-ARCHITECTURE.md); ukur setiap perubahan dengan
+`tools/headless.js` (≥20 seed).
 
 `track-from-svg.py` hanya alat bantu offline untuk mengubah gambar SVG sirkuit menjadi
 daftar koordinat.
@@ -26,7 +29,7 @@ daftar koordinat.
 - `python -m http.server 8000` lalu buka `http://127.0.0.1:8000/`.
 
 Tidak perlu instalasi apa pun. Progres latihan disimpan di `localStorage`
-(key `racing-ai-brain-v10`: populasi berikutnya, otak juara, dan elit tiap slot);
+(key `racing-ai-brain-v11`: populasi berikutnya, otak juara, dan elit tiap slot);
 tombol **Reset** menghapusnya. Snapshot otak juga bisa di-commit ke
 `data/brains.js` supaya laptop lain memakai otak yang sama (lihat bagian
 **Berbagi otak antar laptop**).
@@ -37,12 +40,12 @@ tombol **Reset** menghapusnya. Snapshot otak juga bisa di-commit ke
 |---|---|
 | `index.html` | Markup HUD/kontrol/teks penjelasan + urutan `<script>`. Tidak ada logika. |
 | `css/style.css` | Seluruh style halaman. |
-| `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, `SENSOR_SPEC`/`ACTIVE_SENSORS`/`SENSOR_TUNE`, topologi otak, fisika, populasi, evolusi, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
+| `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, `SENSOR_SPEC`/`ACTIVE_SENSORS`/`SENSOR_TUNE`, topologi otak, fisika, populasi, evolusi, bobot `FIT`/`CURRICULUM`, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
 | `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `LEN`/`PT_PX`, `CP`, `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
-| `js/sensors.js` | `RA.Sensors.read(car)` → vektor input otak. Katalog `IMPL` (offset, heading, speed, lookNear) + validasi spec↔implementasi. **Tidak mengubah state.** |
+| `js/sensors.js` | `RA.Sensors.read(car)` → vektor input otak + `RA.Sensors.measure(car)` → telemetri offset/heading/speed untuk fitness. Katalog `IMPL` + validasi spec↔implementasi. **Tidak mengubah state.** |
 | `js/brain.js` | MLP `NIN→NHID→NOUT`: `random`, `forward`, `mutate`, `crossover`. |
 | `js/car.js` | Fisika mobil (bicycle model + friction circle), bekas ban, deteksi keluar aspal. Memanggil `RA.Sensors.read` lalu `RA.Brain.forward`. |
-| `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, progres/rekor, `stepCar`, `simStep`, `evolve` (juara + elit slot), reset rekor. **Fitness = jarak.** |
+| `js/sim.js` | State balapan (`RA.Sim.state`), timer checkpoint/lap, progres/rekor, `stepCar`, `simStep`, `evolve` (juara + elit slot), reset rekor. **Fitness = jarak + `FIT` (default 0).** |
 | `js/storage.js` | Serialisasi populasi + juara + elit slot + rekor ke `localStorage` (`save`, `load`, `applySaved`, `clear`, `updateNote`), plus snapshot `data/brains.js` (`download`, `importText`). |
 | `js/render.js` | Semua gambar kanvas + sparkline: `init`, `render`, `skid`, `clearMarks`, `spark`. Sensor tidak digambar (input abstrak, bukan sinar). |
 | `js/main.js` | Render loop, kartu HUD **per mobil**, tombol kontrol (termasuk kecepatan 1–100×, unduh/impor otak), bootstrap (muat otak tersimpan / mulai baru). |
@@ -205,18 +208,28 @@ sinkron.
   penuh. Penandanya `state.progressMark` dan `state.stallSteps`, direset di `resetRace`.
 
 ### Skor & seleksi
-- `scoreOf(car) = car.dist` dan `fitnessOf(car) = car.dist`. Tidak ada bonus maupun
-  penalti. Skor HUD (penanda pemimpin) identik dengan fitness agar yang terlihat sama
-  dengan yang dipilih.
+- `car.fit` = akumulasi fitness per langkah; `scoreOf(car) = fitnessOf(car) = car.fit`.
+  Skor HUD (penanda pemimpin dan kolom **Skor**) identik dengan fitness agar yang
+  terlihat sama dengan yang dipilih.
+- Rumus: `fit += d + W_SPEED·v·max(0,d) − W_SLIP·|heading|·v − W_EDGE·max(0,|offset|−EDGE_T0)·v`
+  per langkah, plus `W_CP` per checkpoint. Semua dalam satuan poin garis tengah.
+  Bobot `FIT` default 0, jadi `fit = d` (sama dengan baseline dokumentasi).
+- **Bonus kecepatan wajib digerbang `d > 0`.** Tanpa itu mobil yang berputar di
+  tempat bisa farming skor tanpa kemajuan.
+- **Penalti wajib dikalikan `v`.** Saat mobil diam penalti harus nol; kalau tidak,
+  mobil yang berhenti mengalahkan mobil yang maju lalu keluar aspal (jebakan lama).
 - `car.dist` = akumulasi pergeseran index garis tengah (titik), jadi 1 lap ≈ `N` titik.
-  HUD menampilkannya sebagai `dist / N` lap.
+  `car.fit` ≈ `car.dist` kecuali shaping menyala. HUD menampilkan `dist / N` sebagai
+  **Jarak** dan `fit` sebagai **Skor**.
 - Mobil yang keluar aspal berhenti bergerak (`alive = false`) tetapi **tidak** kehilangan
-  poin: jarak yang sudah ditempuh tetap dihitung. Ini bukan penalti; episode mobil itu
-  hanya berakhir.
-- Kalau nanti menambah reward/penalti, ukur dulu dengan headless. Jangan mencampur
+  poin: jarak/fitness yang sudah ditempuh tetap dihitung. Ini bukan penalti; episode
+  mobil itu hanya berakhir.
+- Menambah/mengubah shaping: ukur dulu dengan headless. Jangan mencampur
   reward berskala besar dengan jarak mentah tanpa menormalkan, karena `slotBest`/
   `champFit` tersimpan dalam satuan fitness dan nilai lama yang lebih tinggi bisa
   mengunci evolusi. Bump `SAVE_KEY` bila skala fitness berubah.
+- `CURRICULUM` hanya boleh menaikkan skala secara monoton (lihat catatan di
+  `js/config.js`); skala turun = nilai lama lebih tinggi dari yang bisa dicapai.
 
 ### Evolusi (dua fase)
 - `POP = 4`. `COLORS`/`NAMES`/`SIGMAS`/`SIGMAS_AFTER`/`SIGMAS_ADAPT` harus sepanjang
@@ -250,9 +263,13 @@ sinkron.
   `champ`, `champFit`, `champSlot`, `champStarted`.
 - **Bobot disimpan presisi penuh (`Array.from(b)`), jangan dibulatkan.** Selisih kecil
   akibat `toFixed` cukup untuk membalik perilaku otak setelah reload.
-- `SAVE_KEY` sekarang `racing-ai-brain-v10` (sensor aktif, NW = 74). Naikkan
-  setiap kali `NIN`/topologi atau skala fitness berubah. `load()` juga menolak otak
-  dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
+- `SAVE_KEY` sekarang `racing-ai-brain-v11` (skala fitness ber-shaping; NW tetap 74).
+  Naikkan setiap kali `NIN`/topologi atau skala fitness berubah. `load()` juga menolak
+  otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
+- Snapshot membawa field `key`. `applySaved()` menerima snapshot tanpa `key`/key lain
+  (mis. dari v10) tetapi **mengosongkan memori fitness** (`slotBest`, `slotEliteFit`,
+  `champFit`, `bestScore`, `champStarted`) karena satuannya berbeda; otaknya tetap
+  dipakai dan akan dievaluasi ulang.
 
 ### Berbagi otak antar laptop
 - Otak tidak pernah masuk git secara otomatis. Snapshot dibagikan lewat file
@@ -265,7 +282,7 @@ sinkron.
 - Urutan pemilihan di `load()`: snapshot dengan **gen lebih tinggi** menang; bila
   seri, `localStorage` menang (latihan lokal tidak ditimpa). Snapshot dengan `NW`/`POP`
   beda diabaikan diam-diam, jadi aman bila `SAVE_KEY` di-bump nanti.
-- **Reset** menulis penanda `racing-ai-brain-v10-skip-bundle` berisi gen snapshot yang
+- **Reset** menulis penanda `racing-ai-brain-v11-skip-bundle` berisi gen snapshot yang
   dilewati, supaya reload setelah Reset tetap mulai gen 1. Snapshot baru dengan gen
   berbeda tetap dimuat.
 - `download()` memakai `snapshot()` yang sama dengan `save()`, jadi daftar field tidak
@@ -283,9 +300,9 @@ sinkron.
   `COLORS`/`NAMES` (`POP` kartu `.car-card`, nilai dicari lewat `[data-f=...]`).
   Jangan menduplikasi markup kartu di `index.html`.
 - Tiap kartu menampilkan `Lap Terbaik`, `Lap Sekarang`, `Lap Terakhir`, `Jarak`,
-  `Sektor` (`car.cpPtr`), dan `Km/j`. Kartu diberi class `.lead` untuk pemimpin jarak
-  live, `.dead` saat mobil keluar, dan `.flash` saat rekor lap mobil itu dipecahkan.
-  Status menampilkan `Hidup` atau `Keluar`.
+  `Skor` (`car.fit` = metrik seleksi), `Sektor` (`car.cpPtr`), dan `Km/j`. Kartu diberi
+  class `.lead` untuk pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat
+  rekor lap mobil itu dipecahkan. Status menampilkan `Hidup` atau `Keluar`.
 - `hLap` = rekor lap global (berkedip lewat class `.flash` pada `#statLap` saat
   `state.lapFlash > 0`).
 - Penanda kuning di mobil (`drawCar(c, leader)`) = jarak tempuh tertinggi.
@@ -329,15 +346,18 @@ yang punya lap, jumlah generasi dengan keempat mobil lap, `slotBest`, waktu/km/j
 tercepat, rata-rata tampilan 25 generasi terakhir, dan lap per mobil.
 
 **Hasil default sekarang (3 sensor, 20 seed × 300 gen): 20/20 seed bisa lap**,
-rata-rata jarak terbaik 1,75 lap, kecepatan lap 25 gen terakhir ±88–107 km/j.
-Baseline tanpa sensor (0/20 seed lap) hanya untuk pembanding eksperimen:
-`SENSORS=none node tools/headless.js 300 1`.
+rata-rata jarak terbaik 1,75 lap, kecepatan lap 25 gen terakhir rata-rata 97,7 km/j
+(rentang ±88–107). Baseline tanpa sensor (0/20 seed lap) hanya untuk pembanding
+eksperimen: `SENSORS=none node tools/headless.js 300 1`.
 
 Override eksperimen lewat env: `SENSORS` (mis. `offset,heading` atau
 `offset,heading,speed,lookNear`), `LOOK_NEAR`, `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`,
 `MIGRATE`, `XOVER`, `IMMIGRANT`, `RESTART_GENS`, `RESTART_N`, `MAX_STEPS`, `START_V`,
-`NHID`, `POP`, `TRACK_W`, `MU_G`. `TRACE=<gen>` mencetak hasil tiap mobil per generasi.
-`SENSORS` menghitung ulang `NIN`/`NW`; jangan mengganti `NIN` langsung.
+`NHID`, `POP`, `TRACK_W`, `MU_G`, `W_SPEED`, `W_SLIP`, `W_EDGE`, `W_CP`,
+`CURRICULUM=on|off`. `TRACE=<gen>` mencetak hasil tiap mobil per generasi.
+`SENSORS` menghitung ulang `NIN`/`NW`; jangan mengganti `NIN` langsung. Reward
+shaping diukur dengan `W_SLIP=0.1 W_CP=2 node tools/headless.js 300 1` (bobot
+lain 0), lalu bandingkan jarak/kecepatan dengan baseline.
 
 ## Jebakan yang diketahui
 
@@ -358,6 +378,14 @@ Override eksperimen lewat env: `SENSORS` (mis. `offset,heading` atau
 - **Jangan menambah penalti waktu** atau penalti keluar aspal yang diskalakan sisa
   jarak. Keduanya membuat mobil yang diam/berhenti cepat mendapat fitness lebih baik
   daripada mobil yang maju lalu keluar aspal.
+- **Shaping `FIT` harus tetap dalam satuan poin dan digerbang kemajuan/kecepatan.**
+  Reward kecepatan tanpa `d > 0` bisa di-farming dengan berputar di tempat; penalti
+  tanpa faktor `v` membuat mobil diam menang. Bobot blueprint (`W_SPEED=1`, `W_CP=50`)
+  tidak boleh dipakai apa adanya — 5.200 langkah × 1 poin ≈ 4× jarak satu lap.
+- **`CURRICULUM` hanya boleh menaikkan skala.** Menurunkan `W_SPEED` di tengah
+  latihan membuat `slotBest`/`champFit` lama mustahil dikejar (evolusi terkunci).
+- **`RA.Sensors.measure` juga memakai buffer yang dipakai ulang.** Jangan menyimpan
+  objek `telemetry`; pakai nilainya seketika di `stepCar`.
 - **Jangan memberi mobil sensor lawan** atau pratinjau trek tanpa mengukur ulang. Di
   versi sebelumnya input tambahan itu terbukti merusak pembelajaran; ukur 20 seed ×
   300–400 generasi sebelum menjadikannya default.
