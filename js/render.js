@@ -112,12 +112,18 @@ function drawCheckpoints() {
   }
 }
 
-// panah indikator: makin besar nilainya makin merah, kecil makin hijau
+// Panah indikator mengikuti BESAR INPUT otak, bukan kecepatan mobil: mobil bisa
+// pelan (baru start / keluar tikungan) sambil gasnya dalam. Warna gas sengaja
+// hanya hijau → kuning; merah disimpan untuk rem dan setir mentok supaya
+// "merah" tidak pernah berarti "gas".
 const arrowColor = (v, a) => `hsla(${Math.round(130 - 130 * clamp(v, 0, 1))}, 92%, 55%, ${a})`;
+const gasColor = (v, a) => `hsla(${Math.round(145 - 100 * clamp(v, 0, 1))}, 92%, 55%, ${a})`;
+const brakeColor = (v, a) => `rgba(255,55,55,${a})`;
 
 function drawArrows(c) {
   if (!c.act) return;
   const gas = clamp(c.act.gas, 0, 1);
+  const brake = clamp(c.act.brake, 0, 1);
   const st = clamp(c.act.steer, -1, 1);
 
   ctx.save();
@@ -126,11 +132,11 @@ function drawArrows(c) {
   ctx.globalAlpha = c.alive ? 1 : .25;
   ctx.lineCap = 'round';
 
-  const arrow = (x0, y0, ang, len, v) => {
+  const arrow = (x0, y0, ang, len, v, colFn) => {
     if (v < .05) return;
     const dx = Math.cos(ang), dy = Math.sin(ang);
     const x1 = x0 + dx * len, y1 = y0 + dy * len;
-    const col = arrowColor(v, .35 + .6 * v);
+    const col = (colFn || arrowColor)(v, .35 + .6 * v);
     ctx.strokeStyle = col;
     ctx.fillStyle = col;
     ctx.lineWidth = 3.2;
@@ -147,11 +153,12 @@ function drawArrows(c) {
     ctx.fill();
   };
 
-  // gas: panah ke depan
-  arrow(8, 0, 0, 5 + gas * 20, gas);
-  // setir: panah ke arah belok (kanan = +y)
+  // gas: panah ke depan, hijau → kuning (makin panjang = makin dalam)
+  arrow(8, 0, 0, 5 + gas * 20, gas, gasColor);
+  // setir: panah ke arah belok (kanan = +y); merah hanya saat setir mentok
   arrow(0, 0, st >= 0 ? Math.PI / 2 : -Math.PI / 2, 6 + Math.abs(st) * 16, Math.abs(st));
-  // rem tidak punya panah karena mobil tidak bisa mundur; braking ditandai lampu rem
+  // rem: panah ke belakang yang selalu merah — merah di layar = mengerem
+  arrow(-8, 0, Math.PI, 4 + brake * 16, brake, brakeColor);
 
   ctx.restore();
 }

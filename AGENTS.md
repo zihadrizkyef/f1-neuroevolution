@@ -306,6 +306,11 @@ sinkron.
 - `hLap` = rekor lap global (berkedip lewat class `.flash` pada `#statLap` saat
   `state.lapFlash > 0`).
 - Penanda kuning di mobil (`drawCar(c, leader)`) = jarak tempuh tertinggi.
+- Panah indikator (`drawArrows`) mengikuti **besar input otak**, bukan kecepatan:
+  gas = panah depan **hijau → kuning** (jangan merah), rem = panah **merah ke belakang**,
+  setir = panah samping (merah hanya saat mentok). Mobil yang pelan di tikungan wajar
+  menunjukkan panah rem merah atau panah setir merah; jangan "memperbaiki" warna gas
+  menjadi merah karena itu membuat merah punya dua arti (gas mentok vs mengerem).
 - Canvas turunan (pola rumput, lapisan bekas ban) dibuat di `Render.init()`, bukan saat
   parse. `Render.init` wajib dipanggil sebelum `loop()`.
 - Lapisan bekas ban hanya berisi generasi berjalan: `Render.syncMarks()` dipanggil tiap
