@@ -11,3 +11,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Artefak sesi agent (bukan bagian aplikasi)
+.zcode/
