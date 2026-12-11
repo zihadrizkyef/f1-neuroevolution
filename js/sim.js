@@ -207,9 +207,23 @@ function stepCar(car) {
   const m = RA.Sensors.measure(car);
   const v = m.speed01;
   const edge = Math.max(0, Math.abs(m.offset) - F.EDGE_T0);
-  car.fit += F.W_SPEED * speedScale() * v * (d > 0 ? d : 0)
+  const advance = d > 0 ? d : 0;
+  car.fit += F.W_SPEED * speedScale() * v * advance
            - F.W_SLIP * Math.abs(m.heading) * v
            - F.W_EDGE * edge * v;
+
+  // Bonus injak gas dalam: gas+ = (gas-GAS_T0)+/(1-GAS_T0), jadi nol sampai
+  // 70% dan 1 pada gas penuh. `straight` mematikan bonus saat tikungan di depan,
+  // supaya otak tidak belajar gas mentok sampai keluar aspal. Digerbang advance
+  // dan dikalikan v seperti bonus kecepatan, supaya gas mentok di tempat tidak
+  // menghasilkan poin.
+  const gasOver = F.GAS_T0 < 1
+    ? Math.max(0, (car.act.gas - F.GAS_T0) / (1 - F.GAS_T0))
+    : 0;
+  const straight = F.GAS_CURV_T0 > 0
+    ? Math.max(0, 1 - Math.abs(m.curvature) / F.GAS_CURV_T0)
+    : 1;
+  car.fit += F.W_GAS * gasOver * straight * v * advance;
   car.score = scoreOf(car);
 }
 

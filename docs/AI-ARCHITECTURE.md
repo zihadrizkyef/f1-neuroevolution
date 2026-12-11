@@ -6,9 +6,10 @@ Semua angka sumber ada di `js/config.js`; dokumen ini menjelaskan **mengapa**
 angkanya begitu dan **cara mengubahnya dengan aman**.
 
 Ringkas: **sensor → MLP 5→12→2 → gas/setir → fisika → jarak (+ shaping) → evolusi.**
-Fitness bisa ditambah bonus kecepatan, penalti slip/tepi, dan bonus checkpoint
-(blok `FIT`), tetapi **bobot default 0**: 20 seed × 300 generasi belum menunjukkan
-kombinasi yang mengalahkan jarak murni. Lihat bagian "Fitness ber-shaping".
+Fitness bisa ditambah bonus gas dalam (aktif, `W_GAS=0.01`), bonus kecepatan,
+penalti slip/tepi, dan bonus checkpoint (blok `FIT`). Suku selain gas punya
+**bobot 0**: 20 seed × 300 generasi belum menunjukkan kombinasi yang mengalahkan
+jarak murni. Lihat bagian "Fitness ber-shaping".
 
 ## Alur data
 
@@ -176,8 +177,8 @@ Dua fase, diimplementasikan di `js/sim.js`:
    generasi genap menjalankan elit apa adanya.
 
 Fitness = jarak tempuh (`car.dist`, satuan titik garis tengah; 1 lap ≈ `N`)
-ditambah reward shaping opsional dari blok `FIT`. Bobot default 0, jadi
-fitness = jarak sampai ada kombinasi yang menang di pengukuran.
+ditambah reward shaping dari blok `FIT`. BonusGas aktif dengan bobot kecil;
+suku lain tetap 0 karena belum menang di pengukuran.
 
 ## Fitness ber-shaping
 
@@ -187,6 +188,7 @@ tengah, bukan "per frame". `js/sim.js` menambah `car.fit` tiap langkah:
 ```
 car.fit += d                                                  // basis: progres
          + W_SPEED · v · max(0, d)                            // hanya saat maju
+         + W_GAS   · gas+ · straight · v · max(0, d)          // gas dalam, trek lurus
          − W_SLIP  · |heading| · v                            // per langkah
          − W_EDGE  · max(0, |offset| − EDGE_T0) · v           // per langkah
          + W_CP    (saat melewati checkpoint; 12×/lap)
@@ -194,6 +196,11 @@ car.fit += d                                                  // basis: progres
 
 - `v` = sensor `speed` (0..1), `heading`/`offset` = ±1, `d` = perubahan index
   garis tengah pada langkah itu. Semua suku memakai satuan poin yang sama.
+- `gas = car.act.gas` (0..1, throttle hasil otak); `gas+ = max(0,
+  (gas−GAS_T0)/(1−GAS_T0))` dengan `GAS_T0 = 0.7`, jadi 0 sampai 70% dan 1 pada
+  gas penuh. `straight = max(0, 1 − |curvature|/GAS_CURV_T0)` dengan
+  `GAS_CURV_T0 = 0.2` (≈36°); `curvature` diambil dari `IMPL.curvature` lewat
+  `RA.Sensors.measure`, bukan dihitung ulang di `sim.js`.
 - **Penalti dikalikan `v`**: mobil yang berhenti tidak mendapat fitness lebih
   baik daripada mobil yang maju lalu keluar aspal — jebakan yang sudah
   tercatat. Bonus kecepatan digerbang `d > 0` supaya berputar di tempat tidak
@@ -214,10 +221,23 @@ Hasil ukur (20 seed × 300 gen, `W_SPEED`/`W_EDGE` = 0 kecuali disebut):
 | `W_SPEED=0.15, W_SLIP=0.2, W_EDGE=0.15, W_CP=4` | 17/20 | 1,75 lap | 98,3 |
 | `W_EDGE=0.15` sendirian | 19/20 | — | — |
 
-Keempat suku sudah diimplementasikan dan bisa diukur, tetapi belum ada yang
-mengalahkan jarak murni; bobot default 0 sampai ada data baru. Penalti tepi
-paling meragukan: mobil sudah mati saat menyentuh tepi, jadi hukumannya
+Keempat suku di atas belum ada yang mengalahkan jarak murni; bobotnya 0. Penalti
+tepi paling meragukan: mobil sudah mati saat menyentuh tepi, jadi hukumannya
 tumpang tindih dengan aturan episode.
+
+Bonus gas diukur terpisah (5 seed × 300 gen, bukan 20 seed seperti tabel di atas,
+jadi angkanya tidak langsung sebanding):
+
+| Konfigurasi | Bisa lap | Rata-rata jarak | Km/j lap 25 gen terakhir |
+|---|---|---|---|
+| baseline (5 seed) | 5/5 | 2,17 lap | 121,8 |
+| `W_GAS=0.01`, `GAS_CURV_T0=0.2` (aktif) | 5/5 | 2,10 lap | 117,7 |
+| `W_GAS=0.03`, `GAS_CURV_T0=0` | 2/5 | — | — |
+| `W_GAS=0.1`, `GAS_CURV_T0=0.2` | 4/5 | 1,74 lap | — |
+
+Bonus gas tanpa gerbang memberi dorongan gas penuh juga di hairpin, yang membuat
+beberapa seed macet. Karena itu `W_GAS` sengaja kecil dan digerbang `straight`;
+bobot ini mengubah skala fitness, jadi `SAVE_KEY` di-bump ke `v14`.
 
 Detail aturan evolusi ada di `AGENTS.md`; dokumen ini tidak menduplikasinya.
 
@@ -242,6 +262,20 @@ disertakan karena belum diukur; menambahkannya tanpa data akan mengulang
 kesalahan `lookFar`. `curvature` dan `slip` sekarang jadi contoh lengkap:
 implementasi ada di `IMPL`, entri `SENSOR_SPEC`, plus baris hasil di tabel
 ablasi dan tabel hasil negatif.
+
+`trackName` dan `cornerNo` mengikuti checklist yang sama sampai titik 2 saja:
+entri + implementasi sudah ada, tetapi keduanya sengaja **`on: false`** dan
+belum ada tabel ablasi 20 seed. `cornerNo` mengubah NIN jadi 7 dan NW jadi 134
+bila dinyalakan, jadi wajib bump `SAVE_KEY` bersamaan dengan pengaktifan.
+Sebelum itu, jalankan:
+
+```
+SENSORS=offset,heading,speed,curvature,slip,trackName,cornerNo node tools/headless.js 300 <seed>
+```
+
+(di PowerShell: `$env:SENSORS='...'; node ...`). Bandingkan dengan baseline
+`node tools/headless.js 300 <seed>` pada ≥20 seed. Hasil awal satu seed memberi
+2,09 lap vs baseline ±1,75, tetapi itu belum cukup untuk menyimpulkan.
 
 ## Hasil negatif yang tercatat
 

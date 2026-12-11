@@ -9,7 +9,7 @@
 //   - urutan nilai = urutan entri RA.CFG.ACTIVE_SENSORS (turunan SENSOR_SPEC).
 //     Modul menolak jalan kalau daftar itu tidak cocok dengan implementasi.
 //
-//   RA.Sensors.measure(car) → { offset, heading, speed01 }
+//   RA.Sensors.measure(car) → { offset, heading, speed01, curvature }
 //   - telemetri untuk penilaian fitness di js/sim.js, BUKAN input otak.
 //     Nilainya dihitung dari IMPL yang sama supaya normalisasi tidak
 //     diduplikasi di sim.js; objeknya dipakai ulang, jangan disimpan.
@@ -178,7 +178,7 @@ function read(car) {
 // Telemetri penilaian (bukan input otak). Selalu menghitung ketiga nilai walau
 // SENSOR_SPEC mematikan salah satunya: fitness tidak boleh bergantung pada
 // sensor mana yang dikirim ke otak.
-const tele = { offset: 0, heading: 0, speed01: 0 };
+const tele = { offset: 0, heading: 0, speed01: 0, curvature: 0 };
 
 function measure(car) {
   trackDir(car.idx | 0);
@@ -187,6 +187,7 @@ function measure(car) {
   IMPL.offset.read(ctx, car, tele, 'offset');
   IMPL.heading.read(ctx, car, tele, 'heading');
   IMPL.speed.read(ctx, car, tele, 'speed01');
+  IMPL.curvature.read(ctx, car, tele, 'curvature');
   return tele;
 }
 

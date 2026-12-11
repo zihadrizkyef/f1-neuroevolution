@@ -135,8 +135,10 @@ if (process.env.CURV_AHEAD) global.RA.CFG.SENSOR_TUNE.curvAhead = Number(process
 if (process.env.SLIP_NORM) global.RA.CFG.SENSOR_TUNE.slipNorm = Number(process.env.SLIP_NORM);
 // Bobot reward shaping (js/config.js). Contoh:
 //   W_SLIP=0.2 W_CP=4 node tools/headless.js 300 1
-//   W_SPEED=0 W_SLIP=0 W_EDGE=0 W_CP=0 node tools/headless.js 300 1   (baseline)
-for (const k of ['W_SPEED', 'W_SLIP', 'W_EDGE', 'W_CP']) {
+//   W_GAS=0.1 GAS_T0=0.7 node tools/headless.js 300 1   (bonus injak gas dalam)
+//   GAS_CURV_T0=0 node tools/headless.js 300 1   (bonus gas juga di tikungan)
+//   W_SPEED=0 W_GAS=0 W_SLIP=0 W_EDGE=0 W_CP=0 node tools/headless.js 300 1   (baseline)
+for (const k of ['W_SPEED', 'W_GAS', 'GAS_T0', 'GAS_CURV_T0', 'W_SLIP', 'W_EDGE', 'W_CP']) {
   if (process.env[k] !== undefined) global.RA.CFG.FIT[k] = Number(process.env[k]);
 }
 if (process.env.CURRICULUM) {

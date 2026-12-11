@@ -13,8 +13,9 @@ supaya halaman tetap bisa dibuka langsung dengan double-click `index.html`.
 **Status sekarang: lima sensor aktif (NIN = 5, NW = 98).** Otak membaca
 simpangan dari garis tengah, selisih arah mobil vs trek, kecepatan, arah + tajam
 tikungan di depan, dan sudut slip lateral. Fitness
-seleksi = jarak + reward shaping opsional (blok `FIT`: bonus kecepatan, penalti
-slip, penalti tepi, bonus checkpoint), tetapi **bobot default 0** karena 20 seed ×
+seleksi = jarak + reward shaping (blok `FIT`): **bonus gas dalam aktif** (`W_GAS =
+0.01`, gas >70%, hanya di trek lurus dan saat maju). Bonus kecepatan, penalti
+slip, penalti tepi, dan bonus checkpoint tetap **bobot 0** karena 20 seed ×
 300 gen belum ada kombinasi yang mengalahkan jarak murni. Checkpoint/lap tetap
 dicatat untuk HUD dan pemicu fase juara; bonus checkpoint hanya berlaku bila
 `W_CP > 0`. Detail rumus, normalisasi, dan hasil ukur ada di
@@ -30,7 +31,7 @@ daftar koordinat.
 - `python -m http.server 8000` lalu buka `http://127.0.0.1:8000/`.
 
 Tidak perlu instalasi apa pun. Progres latihan disimpan di `localStorage`
-(key `racing-ai-brain-v13`: populasi berikutnya, otak juara, dan elit tiap slot);
+(key `racing-ai-brain-v14`: populasi berikutnya, otak juara, dan elit tiap slot);
 tombol **Reset** menghapusnya. Snapshot otak juga bisa di-commit ke
 `data/brains.js` supaya laptop lain memakai otak yang sama (lihat bagian
 **Berbagi otak antar laptop**).
@@ -216,9 +217,11 @@ sinkron.
 - `car.fit` = akumulasi fitness per langkah; `scoreOf(car) = fitnessOf(car) = car.fit`.
   Skor HUD (penanda pemimpin dan kolom **Skor**) identik dengan fitness agar yang
   terlihat sama dengan yang dipilih.
-- Rumus: `fit += d + W_SPEED·v·max(0,d) − W_SLIP·|heading|·v − W_EDGE·max(0,|offset|−EDGE_T0)·v`
+- Rumus: `fit += d + W_SPEED·v·max(0,d) + W_GAS·gas+·straight·v·max(0,d) − W_SLIP·|heading|·v − W_EDGE·max(0,|offset|−EDGE_T0)·v`
   per langkah, plus `W_CP` per checkpoint. Semua dalam satuan poin garis tengah.
-  Bobot `FIT` default 0, jadi `fit = d` (sama dengan baseline dokumentasi).
+  `gas+ = max(0, (gas−GAS_T0)/(1−GAS_T0))` dengan `gas = car.act.gas` (0..1) dan
+  `GAS_T0 = 0.7`; `straight = max(0, 1 − |curvature|/GAS_CURV_T0)` mencegah otak
+  gas mentok di hairpin. `W_GAS = 0.01`; suku lain bobot 0.
 - **Bonus kecepatan wajib digerbang `d > 0`.** Tanpa itu mobil yang berputar di
   tempat bisa farming skor tanpa kemajuan.
 - **Penalti wajib dikalikan `v`.** Saat mobil diam penalti harus nol; kalau tidak,
@@ -268,7 +271,8 @@ sinkron.
   `champ`, `champFit`, `champSlot`, `champStarted`.
 - **Bobot disimpan presisi penuh (`Array.from(b)`), jangan dibulatkan.** Selisih kecil
   akibat `toFixed` cukup untuk membalik perilaku otak setelah reload.
-- `SAVE_KEY` sekarang `racing-ai-brain-v13` (lima sensor aktif; NW = 98; POP = 16).
+- `SAVE_KEY` sekarang `racing-ai-brain-v14` (lima sensor aktif; NW = 98; POP = 16;
+  skala fitness berubah karena bonus gas aktif).
   Naikkan setiap kali `NIN`/topologi atau skala fitness berubah. `load()` juga menolak
   otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
 - Snapshot membawa field `key`. `applySaved()` menerima snapshot tanpa `key`/key lain
@@ -287,7 +291,7 @@ sinkron.
 - Urutan pemilihan di `load()`: snapshot dengan **gen lebih tinggi** menang; bila
   seri, `localStorage` menang (latihan lokal tidak ditimpa). Snapshot dengan `NW`/`POP`
   beda diabaikan diam-diam, jadi aman bila `SAVE_KEY` di-bump nanti.
-- **Reset** menulis penanda `racing-ai-brain-v13-skip-bundle` berisi gen snapshot yang
+- **Reset** menulis penanda `racing-ai-brain-v14-skip-bundle` berisi gen snapshot yang
   dilewati, supaya reload setelah Reset tetap mulai gen 1. Snapshot baru dengan gen
   berbeda tetap dimuat.
 - `download()` memakai `snapshot()` yang sama dengan `save()`, jadi daftar field tidak
@@ -402,6 +406,9 @@ lain 0), lalu bandingkan jarak/kecepatan dengan baseline.
   Reward kecepatan tanpa `d > 0` bisa di-farming dengan berputar di tempat; penalti
   tanpa faktor `v` membuat mobil diam menang. Bobot blueprint (`W_SPEED=1`, `W_CP=50`)
   tidak boleh dipakai apa adanya — 5.200 langkah × 1 poin ≈ 4× jarak satu lap.
+- **Jangan menaikkan `W_GAS` tanpa mengukur ulang.** Bonus gas mentok memberi dorongan
+  gas penuh di hairpin: `W_GAS=0,03` tanpa gerbang lurus hanya 2/5 seed lap,
+  `W_GAS=0,1` dengan gerbang 4/5. Nilai aktif 0,01 sudah paling aman (5/5 seed).
 - **`CURRICULUM` hanya boleh menaikkan skala.** Menurunkan `W_SPEED` di tengah
   latihan membuat `slotBest`/`champFit` lama mustahil dikejar (evolusi terkunci).
 - **`RA.Sensors.measure` juga memakai buffer yang dipakai ulang.** Jangan menyimpan

@@ -139,21 +139,33 @@ const RESTART_N = 2;
 // angka blueprint. 1 lap ≈ N = 322 poin; baseline jarak terbaik ≈ 1,75 lap.
 //
 //   bonus_kecepatan = W_SPEED * v * d          (hanya saat d > 0 / maju)
+//   bonus_gas       = W_GAS   * gas+ * v * d * straight   (hanya saat d > 0)
 //   penalti_slip    = W_SLIP  * |heading| * v  (per langkah; 0 saat diam)
 //   penalti_tepi    = W_EDGE  * (|offset|-EDGE_T0)+ * v
 //   bonus_checkpoint = W_CP    per checkpoint  (12 per lap)
 //
 // v = sensor kecepatan 0..1, heading/offset = ±1 (lihat js/sensors.js).
+// gas = car.act.gas 0..1 (throttle hasil otak); gas+ = (gas-GAS_T0)+/(1-GAS_T0),
+// jadi 0 sampai GAS_T0 dan 1 pada gas penuh. straight = (1-|curvature|/GAS_CURV_T0)+
+// membatasi bonus ke trek lurus: tanpa ini otak belajar gas mentok di hairpin dan
+// 3/5 seed macet (diukur). Sama seperti bonus kecepatan, bonus gas digerbang d > 0
+// dan dikalikan v: mobil yang injak gas mentok sambil diam tidak bisa farming.
 //
-// HASIL UKUR 20 seed × 300 gen (lihat docs/AI-ARCHITECTURE.md): tidak ada
-// kombinasi yang mengalahkan jarak murni. Baseline 20/20 seed lap, rata-rata
+// HASIL UKUR shaping lama 20 seed × 300 gen (lihat docs/AI-ARCHITECTURE.md):
+// tidak ada yang mengalahkan jarak murni. Baseline 20/20 seed lap, rata-rata
 // 1,75 lap, 97,7 km/j. Slip 0,1 → 20/20, 1,73 lap, 96,0 km/j; slip 0,1 + CP 2
 // → 20/20, 1,74 lap, 96,7 km/j; kecepatan 0,15/tepi 0,15 → 17/20 seed (macet
-// di hairpin). Karena itu bobot default 0: mekanismenya ada dan bisa diukur,
-// tetapi belum dipakai sampai ada kombinasi yang menang. Nyalakan lewat env
-// headless (W_SLIP=... W_CP=...) untuk eksperimen.
+// di hairpin). Suku-suku itu tetap 0.
+//
+// Bonus gas diaktifkan dengan bobot kecil 0,01 (5 seed × 300 gen): 5/5 seed lap,
+// rata-rata 2,10 lap / 117,7 km/j vs baseline 5/5, 2,17 lap / 121,8 km/j.
+// Tanpa gerbang lurus, W_GAS=0,03 hanya 2/5 seed lap; W_GAS=0,1 dengan gerbang
+// 4/5. Jadi W_GAS sengaja kecil dan hanya dibayar di trek lurus.
 const FIT = {
   W_SPEED: 0,
+  W_GAS: 0.01,            // bonus injak gas dalam (di atas GAS_T0) — diukur 5 seed
+  GAS_T0: 0.7,            // gas > 70% baru dihargai
+  GAS_CURV_T0: 0.2,       // bonus hanya di trek lurus (|curvature| < ~36°)
   W_SLIP: 0,
   W_EDGE: 0,
   EDGE_T0: 0.7,           // penalti tepi baru aktif setelah 70% menuju tepi
@@ -175,7 +187,9 @@ const CURRICULUM = {
 
 // v11: fitness ber-shaping (jarak + bonus/penalti). Skala fitness berubah,
 // jadi slotBest/champFit v10 tidak dibandingkan lagi.
-const SAVE_KEY = 'racing-ai-brain-v13';
+// v14: bonus gas aktif → skala fitness berubah lagi; save v13 (skala jarak murni)
+// tidak dibandingkan dengan slotBest/champFit baru.
+const SAVE_KEY = 'racing-ai-brain-v14';
 
 RA.CFG = {
   W, H,
