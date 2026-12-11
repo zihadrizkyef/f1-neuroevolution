@@ -41,7 +41,7 @@ const N_CP = 12;                          // jumlah checkpoint per lap (termasuk
 // grip lateral 5 g). Satu langkah simulasi = 1/60 detik.
 const CAR_SCALE = 0.62;                   // ukuran mobil relatif lintasan
 const START_V = .45;                      // rolling start (px/langkah) ≈ 42 km/j
-const SKID_BRAKE = .5;                    // rem > 50% ikut meninggalkan bekas ban
+const SKID_BRAKE = .3;                    // rem > 30% ikut bekas ban; .5 terlalu jarang (data gen 1462)
 const PX_PER_M = 2.3;                     // skala: mobil 13 px ≈ 5,6 m
 const DT = 1 / 60;
 const A2 = a => a * PX_PER_M * DT * DT;   // m/s² → px/langkah²
