@@ -7,7 +7,7 @@
 (function (RA) {
 "use strict";
 
-const { CAR_SCALE, PH } = RA.CFG;
+const { CAR_SCALE, SKID_BRAKE, PH } = RA.CFG;
 const { clamp } = RA.util;
 const { isTrack } = RA.Track;
 
@@ -77,8 +77,10 @@ function step(car) {
   car.spd = Math.hypot(car.vx, car.vy);
   car.slip = Math.abs(Math.atan2(car.vy, Math.abs(car.vx) + .001));
 
-  // ── bekas ban saat kehilangan traksi
-  if (car.slip > .10 && car.spd > .15) {
+  // ── bekas ban saat kehilangan traksi ATAU rem kuat. Keduanya butuh mobil
+  // bergerak: rem saat diam tidak meninggalkan goresan.
+  const skidding = car.slip > .10 || brake > SKID_BRAKE;
+  if (skidding && car.spd > .15) {
     const c = Math.cos(car.psi), s = Math.sin(car.psi);
     for (let i = 0; i < 2; i++) {
       const lx = -6 * CAR_SCALE, ly = (i ? 4.5 : -4.5) * CAR_SCALE;

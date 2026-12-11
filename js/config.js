@@ -41,6 +41,7 @@ const N_CP = 12;                          // jumlah checkpoint per lap (termasuk
 // grip lateral 5 g). Satu langkah simulasi = 1/60 detik.
 const CAR_SCALE = 0.62;                   // ukuran mobil relatif lintasan
 const START_V = .45;                      // rolling start (px/langkah) ≈ 42 km/j
+const SKID_BRAKE = .5;                    // rem > 50% ikut meninggalkan bekas ban
 const PX_PER_M = 2.3;                     // skala: mobil 13 px ≈ 5,6 m
 const DT = 1 / 60;
 const A2 = a => a * PX_PER_M * DT * DT;   // m/s² → px/langkah²
@@ -182,7 +183,7 @@ RA.CFG = {
   N_CP,
   SENSOR_SPEC, ACTIVE_SENSORS, SENSOR_TUNE, V_REF, ANG_NORM,
   NIN, NHID, NOUT, NW,
-  CAR_SCALE, START_V, PX_PER_M, DT, A2, KMH, PH,
+  CAR_SCALE, START_V, SKID_BRAKE, PX_PER_M, DT, A2, KMH, PH,
   POP, MAX_STEPS, STALL_STEPS, COLORS, NAMES,
   SIGMAS, SIGMAS_AFTER, SIGMAS_ADAPT, MUT_RATE, XOVER, MIGRATE, IMMIGRANT,
   RESTART_GENS, RESTART_N, FIT, CURRICULUM,
