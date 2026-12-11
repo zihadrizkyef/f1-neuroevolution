@@ -294,3 +294,23 @@ ablasi).
   `slotElite` menyimpan konteks itu.
 - **4 evaluasi per generasi** adalah batas keras. Semua keputusan arsitektur
   (jumlah sensor, satu lookahead, NHID 12) mengikuti batas ini.
+
+## Ablasi cornering (20 seed × 300 gen, default 5 sensor)
+
+Tujuan: mendorong mobil memakai racing line (rem sebelum tikungan, luar–dalam–luar).
+
+| Varian | Seed lap | Jarak terbaik (lap) | Lap 25 gen terakhir (km/j) |
+|---|---|---|---|
+| A baseline (5 sensor, fit = jarak) | 13/20 | 1,42 | 104,6 |
+| B `W_SPEED=0.1` | 12/20 | 1,30 | 107,2 |
+| B `W_SPEED=0.2` | 9/20 | 1,10 | 108,6 |
+| B `W_SPEED=0.5` | 4/20 | 0,68 | 102,0 |
+| C + `cornerDist` | 11/20 | 1,27 | 109,6 |
+| D tanpa `offset` | 0/20 | 0,24 | — |
+| E `cornerDist` + `W_SPEED=0.1` | 9/20 | 1,04 | 107,2 |
+
+Kesimpulan: bonus kecepatan dan `cornerDist` sedikit menaikkan km/j pada seed
+yang berhasil, tetapi mengurangi jumlah seed yang bisa lap. Membuang `offset`
+merusak total. `cornerDist` (jarak + arah tikungan ≥30° dalam 60 titik) tetap
+`on: false`. Dengan 4 evaluasi/generasi, hambatan utamanya adalah kapasitas
+pencarian, bukan kurangnya informasi.

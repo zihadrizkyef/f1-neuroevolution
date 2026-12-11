@@ -116,6 +116,24 @@ const IMPL = {
     }
   },
 
+  // Jarak ke tikungan tajam berikutnya: pindai ke depan sampai arah trek
+  // berbeda ≥ cornerAng dari arah sekarang. Nilai = tanda arah × (1 − j/scan),
+  // jadi ±1 = tikungan sudah di depan mata, 0 = lurus sejauh jangkauan.
+  cornerDist: {
+    n: 1,
+    read(c, car, out, o) {
+      const scan = SENSOR_TUNE.cornerScan, lim = SENSOR_TUNE.cornerAng / Math.PI;
+      out[o] = 0;
+      for (let j = 2; j <= scan; j += 2) {
+        const k = car.idx + j;
+        const a = cl[(k - TAN + N) % N], b = cl[(k + TAN) % N];
+        const dx = b.x - a.x, dy = b.y - a.y, m = Math.hypot(dx, dy) || 1;
+        const t = bend(c.tx, c.ty, dx / m, dy / m);
+        if (Math.abs(t) >= lim) { out[o] = Math.sign(t) * (1 - j / scan); break; }
+      }
+    }
+  },
+
   // Antisipasi: arah titik trek ~14 titik di depan, relatif hidung mobil.
   lookNear: {
     n: 1,

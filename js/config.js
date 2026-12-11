@@ -80,7 +80,8 @@ const SENSOR_SPEC = [
   { id: 'speed',     n: 1, on: true },   // kecepatan / kecepatan puncak
   { id: 'curvature', n: 1, on: true },   // arah + tajam tikungan di depan (uji ablasi)
   { id: 'slip',      n: 1, on: true },   // sudut slip lateral bertanda (uji ablasi)
-  { id: 'lookNear',  n: 1, on: false }   // arah titik trek di depan (uji: tidak stabil)
+  { id: 'lookNear',  n: 1, on: false },  // arah titik trek di depan (uji: tidak stabil)
+  { id: 'cornerDist', n: 1, on: false }  // jarak + arah ke tikungan tajam berikutnya (uji ablasi)
 ];
 
 const ACTIVE_SENSORS = SENSOR_SPEC.filter(s => s.on);
@@ -89,6 +90,8 @@ const SENSOR_TUNE = {
   lookNear: 14,             // jarak pandang (titik garis tengah, ≈14 × 9,5 px)
   tangent: 3,               // setengah jendela titik untuk arah trek lokal
   curvAhead: 18,            // curvature: beda arah trek di titik ini vs sekarang
+  cornerScan: 60,           // cornerDist: jangkauan pindai (titik, ≈570 px)
+  cornerAng: Math.PI / 6,   // cornerDist: belokan ≥30° dianggap tikungan
   slipNorm: Math.PI / 6     // slip: sudut 30° dipetakan ke 1 (slip nyata hanya beberapa derajat)
 };
 
