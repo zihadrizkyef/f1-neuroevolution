@@ -169,6 +169,15 @@ button.on { background: #1d4ed8; border-color: #2563eb; color: #fff; }
 }
 .cs .v small { font-size: 9.5px; font-weight: 500; color: var(--muted); }
 .cs .v.run { color: var(--car); }
+/* indikator gas: bar tipis sepanjang dalamnya pedal ditekan (input otak) */
+.cs .gauge {
+  margin-top: 4px; height: 3px; border-radius: 2px;
+  background: rgba(255,255,255,.07); overflow: hidden;
+}
+.cs .gauge i {
+  display: block; height: 100%; width: 0; border-radius: 2px;
+  background: #22c55e; transition: width .15s linear, background .2s;
+}
 .car-card.flash .cs .v { color: var(--warn); text-shadow: 0 0 10px rgba(250,204,21,.5); }
 .bar { height: 3px; background: rgba(255,255,255,.06); }
 .bar i {

@@ -312,7 +312,9 @@ sinkron.
   pendek halaman menggulir alih-alih memotong kartu HUD atau menimpa teks; kartu diberi
   `flex: 0 0 auto` agar tidak dipencet kolom.
 - Tiap kartu menampilkan `Lap Terbaik`, `Lap Sekarang`, `Lap Terakhir`, `Jarak`,
-  `Skor` (`car.fit` = metrik seleksi), `Sektor` (`car.cpPtr`), dan `Km/j`. Kartu diberi
+  `Skor` (`car.fit` = metrik seleksi), `Sektor` (`car.cpPtr`), dan `Gas`
+  (`car.act.gas` 0–100% + bar tipis; indikator kedalaman pedal, bukan kecepatan —
+  angka Km/j sudah dihapus dari kartu). Kartu diberi
   class `.lead` untuk pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat
   rekor lap mobil itu dipecahkan. Status menampilkan `Hidup` atau `Keluar`.
 - `hLap` = rekor lap global (berkedip lewat class `.flash` pada `#statLap` saat
@@ -336,7 +338,7 @@ Tidak ada test otomatis. Setelah perubahan:
 1. Buka `index.html` (atau via `python -m http.server`), pastikan tidak ada error di
    console dan semua `<script>` termuat berurutan (`RA.CFG` … `RA.Sim.state` ada).
 2. Cek mobil bergerak (start ±42 km/j), HUD (generasi, lap rekor, lap sekarang, lap
-   terakhir, sektor, hidup, km/j) terisi, dan tidak ada tombol/indikator sensor.
+   terakhir, sektor, gas, hidup) terisi, dan tidak ada tombol/indikator sensor.
    Pastikan mobil tidak bisa mundur walau direm. Di `100×`, dalam beberapa puluh
    generasi minimal satu mobil harus menyelesaikan lap (default 3 sensor: 20/20 seed).
 3. Tekan `25×` (dan `100×`) lalu `Pause`, `Reset`. Pastikan bekas ban hilang saat
