@@ -312,7 +312,8 @@ sinkron.
   pendek halaman menggulir alih-alih memotong kartu HUD atau menimpa teks; kartu diberi
   `flex: 0 0 auto` agar tidak dipencet kolom.
 - Tiap kartu menampilkan `Lap Terbaik`, `Lap Sekarang`, `Lap Terakhir`, `Jarak`,
-  `Skor` (`car.fit` = metrik seleksi), `Sektor` (`car.cpPtr`), dan `Gas`
+  `Skor` (`car.fit` = metrik seleksi), `Sektor` (`car.cpPtr`), `Kecepatan`
+  (km/j dari `hypot(vx,vy)·KMH`), dan `Gas`
   (`car.act.gas` 0–100% + bar tipis; indikator kedalaman pedal, bukan kecepatan —
   angka Km/j sudah dihapus dari kartu). Kartu diberi
   class `.lead` untuk pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat

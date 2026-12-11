@@ -3,7 +3,7 @@
 (function (RA) {
 "use strict";
 
-const { POP, DT, N_CP, COLORS, NAMES } = RA.CFG;
+const { POP, DT, N_CP, COLORS, NAMES, KMH } = RA.CFG;
 const { N } = RA.Track;
 const { clamp } = RA.util;
 const S = RA.Sim.state;
@@ -47,6 +47,7 @@ const cards = COLORS.map((color, i) => {
       '<div class="cs"><div class="k">Jarak</div><div class="v" data-f="dist">0.00 <small>lap</small></div></div>' +
       '<div class="cs"><div class="k">Skor</div><div class="v" data-f="fit">0</div></div>' +
       '<div class="cs"><div class="k">Sektor</div><div class="v" data-f="sec">0/' + (N_CP - 1) + '</div></div>' +
+      '<div class="cs"><div class="k">Kecepatan</div><div class="v" data-f="kmh">0 <small>km/j</small></div></div>' +
       // indikator gas: seberapa dalam pedal ditekan (input otak), bukan kecepatan
       '<div class="cs"><div class="k">Gas</div><div class="v" data-f="gas">0 <small>%</small></div>' +
         '<div class="gauge"><i data-f="gasbar"></i></div></div>' +
@@ -63,6 +64,7 @@ const cards = COLORS.map((color, i) => {
     dist: q('[data-f="dist"]'),
     fit: q('[data-f="fit"]'),
     sec: q('[data-f="sec"]'),
+    kmh: q('[data-f="kmh"]'),
     gas: q('[data-f="gas"]'),
     gasBar: q('[data-f="gasbar"]'),
     status: q('.car-status'),
@@ -109,6 +111,9 @@ function updateHud() {
     ui.sec.textContent = secDone + '/' + (N_CP - 1);
     ui.bar.style.width = (secDone / (N_CP - 1) * 100).toFixed(1) + '%';
 
+    // kecepatan nyata mobil (px/langkah → km/j); mobil mati = 0
+    const kmh = car.alive ? Math.hypot(car.vx, car.vy) * KMH : 0;
+    ui.kmh.innerHTML = Math.round(kmh) + ' <small>km/j</small>';
     // gas = besar input otak (0..1), bukan kecepatan; mobil mati tidak menggas
     const gas = car.alive && car.act ? clamp(car.act.gas, 0, 1) : 0;
     ui.gas.innerHTML = Math.round(gas * 100) + ' <small>%</small>';
