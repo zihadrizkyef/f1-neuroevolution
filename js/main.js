@@ -78,6 +78,15 @@ function updateHud() {
 
   const lead = S.cars.reduce((a, c) => (c.alive && (!a || c.score > a.score) ? c : a), null);
 
+  // urutan posisi: skor (fit) tertinggi = P1 paling atas; hanya top 4 yang tampil
+  const rank = S.cars.map((c, i) => i).sort((a, b) => S.cars[b].fit - S.cars[a].fit);
+  rank.forEach((ci, pos) => {
+    const ui = cards[ci];
+    if (!ui) return;
+    ui.card.style.order = pos;
+    ui.card.style.display = pos < 4 ? '' : 'none';
+  });
+
   S.cars.forEach((car, i) => {
     const ui = cards[i];
     if (!ui) return;
