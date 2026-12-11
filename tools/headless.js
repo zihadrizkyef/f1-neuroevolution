@@ -127,6 +127,9 @@ if (process.env.SENSORS) {
 }
 // Jarak pandang lookahead (titik garis tengah)
 if (process.env.LOOK_NEAR) global.RA.CFG.SENSOR_TUNE.lookNear = Number(process.env.LOOK_NEAR);
+// Tuning sensor opsional: horizon curvature dan skala normalisasi slip.
+if (process.env.CURV_AHEAD) global.RA.CFG.SENSOR_TUNE.curvAhead = Number(process.env.CURV_AHEAD);
+if (process.env.SLIP_NORM) global.RA.CFG.SENSOR_TUNE.slipNorm = Number(process.env.SLIP_NORM);
 // Bobot reward shaping (js/config.js). Contoh:
 //   W_SLIP=0.2 W_CP=4 node tools/headless.js 300 1
 //   W_SPEED=0 W_SLIP=0 W_EDGE=0 W_CP=0 node tools/headless.js 300 1   (baseline)

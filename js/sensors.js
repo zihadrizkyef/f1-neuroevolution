@@ -58,6 +58,12 @@ function lookBearing(car, ahead) {
   return bearing(ctx.hx, ctx.hy, p.x - car.x, p.y - car.y);
 }
 
+// Sudut bertanda antara dua arah, dipetakan dengan pembagi π (180° = 1).
+// Dipakai curvature: belokan >90° (hairpin) tidak boleh jenuh seperti `bearing`.
+function bend(rx, ry, vx, vy) {
+  return Math.atan2(rx * vy - ry * vx, rx * vx + ry * vy) / Math.PI;
+}
+
 const IMPL = {
   // Simpangan lateral dari garis tengah; ±1 = menyentuh tepi aspal.
   offset: {
@@ -82,6 +88,31 @@ const IMPL = {
     n: 1,
     read(c, car, out, o) {
       out[o] = clamp(car.spd / V_REF, 0, 1);
+    }
+  },
+
+  // Arah + tajam tikungan `curvAhead` titik di depan: sudut antara arah trek
+  // sekarang dan arah trek di sana. Positif = tikungan ke kanan, ±1 = belokan
+  // ±180°. Otak bisa mengerem sebelum masuk, bukan setelah keluar aspal.
+  curvature: {
+    n: 1,
+    read(c, car, out, o) {
+      const j = car.idx + SENSOR_TUNE.curvAhead;
+      const a = cl[(j - TAN + N) % N], b = cl[(j + TAN) % N];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const m = Math.hypot(dx, dy) || 1;
+      out[o] = clamp(bend(c.tx, c.ty, dx / m, dy / m), -1, 1);
+    }
+  },
+
+  // Sudut slip lateral bertanda: arah gerak badan vs arah hidung mobil.
+  // Positif = badan meluncur ke kanan. Nol saat hampir diam supaya noise
+  // `atan2` tidak masuk ke otak sebagai sinyal.
+  slip: {
+    n: 1,
+    read(c, car, out, o) {
+      const m = Math.hypot(car.vx, car.vy);
+      out[o] = m < .05 ? 0 : clamp(Math.atan2(car.vy, car.vx) / SENSOR_TUNE.slipNorm, -1, 1);
     }
   },
 

@@ -75,17 +75,21 @@ const PH = {
 // 4 evaluasi/generasi, satu input tambahan menambah risiko macet di hairpin
 // tanpa memperbaiki rata-rata. Nyalakan lewat SENSORS=... kalau menguji ulang.
 const SENSOR_SPEC = [
-  { id: 'offset',   n: 1, on: true },   // simpangan lateral dari garis tengah
-  { id: 'heading',  n: 1, on: true },   // selisih arah mobil vs arah trek
-  { id: 'speed',    n: 1, on: true },   // kecepatan / kecepatan puncak
-  { id: 'lookNear', n: 1, on: false }   // arah titik trek di depan (uji: tidak stabil)
+  { id: 'offset',    n: 1, on: true },   // simpangan lateral dari garis tengah
+  { id: 'heading',   n: 1, on: true },   // selisih arah mobil vs arah trek
+  { id: 'speed',     n: 1, on: true },   // kecepatan / kecepatan puncak
+  { id: 'curvature', n: 1, on: false },  // arah + tajam tikungan di depan (uji ablasi)
+  { id: 'slip',      n: 1, on: false },  // sudut slip lateral bertanda (uji ablasi)
+  { id: 'lookNear',  n: 1, on: false }   // arah titik trek di depan (uji: tidak stabil)
 ];
 
 const ACTIVE_SENSORS = SENSOR_SPEC.filter(s => s.on);
 
 const SENSOR_TUNE = {
   lookNear: 14,             // jarak pandang (titik garis tengah, ≈14 × 9,5 px)
-  tangent: 3                // setengah jendela titik untuk arah trek lokal
+  tangent: 3,               // setengah jendela titik untuk arah trek lokal
+  curvAhead: 18,            // curvature: beda arah trek di titik ini vs sekarang
+  slipNorm: Math.PI / 6     // slip: sudut 30° dipetakan ke 1 (slip nyata hanya beberapa derajat)
 };
 
 const V_REF = 100 * PX_PER_M * DT;   // kecepatan puncak ≈ 360 km/j (normalisasi)

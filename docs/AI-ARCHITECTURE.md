@@ -15,7 +15,8 @@ kombinasi yang mengalahkan jarak murni. Lihat bagian "Fitness ber-shaping".
 ```
                    ┌──────────────────────────────────────────────┐
                    │              RA.Sensors.read(car)            │
-                   │  offset · heading · speed · [lookNear]       │
+                   │  offset · heading · speed · [curvature] ·     │
+                   │  [slip] · [lookNear]                          │
                    └───────────────────┬──────────────────────────┘
                                        │ Float32Array(NIN), [-1..1]
                                        ▼
@@ -74,12 +75,20 @@ RA.Sensors.read(car) → Float32Array(NIN)
 | `offset` | ✅ | 1 | simpangan lateral dari garis tengah | `cross(t, car−cl[i]) / (TRACK_W/2)` |
 | `heading` | ✅ | 1 | selisih arah hidung vs arah trek | `atan2(cross(t,h), dot(t,h)) / (π/2)` |
 | `speed` | ✅ | 1 | kecepatan / kecepatan puncak | `|v| / V_REF` |
+| `curvature` | ⬜ opsional | 1 | arah + tajam tikungan di depan | `bend(t_now, t_ahead)` (pembagi π) |
+| `slip` | ⬜ opsional | 1 | sudut slip lateral bertanda | `atan2(vy, vx) / slipNorm` |
 | `lookNear` | ⬜ opsional | 1 | arah titik trek 14 titik di depan | `atan2(cross(h,d), dot(h,d)) / (π/2)` |
 
 Keterangan:
 
 - `t` = arah trek lokal di `car.idx`, `h` = arah hidung mobil,
   `d` = `cl[(idx + ahead) % N] − posisi mobil`.
+- `curvature` = sudut antara arah trek sekarang dan arah trek di `idx + curvAhead`
+  (default 18 titik, ≈170 px). Pembaginya **π, bukan `ANG_NORM`**, supaya belokan
+  >90° (hairpin) tidak jenuh; ±1 berarti belokan ±180° dalam jendela itu.
+- `slip` memakai kecepatan **body** (`car.vx`/`car.vy`), bukan dunia; `slipNorm =
+  π/6` (30° → 1) karena sudut slip nyata hanya beberapa derajat. Di bawah
+  0,05 px/langkah nilainya dipaksa 0 agar noise `atan2` tidak masuk ke otak.
 - Arah trek dihitung dari beda tengah `cl[i−3] … cl[i+3]`, bukan satu segmen,
   supaya stabil terhadap noise grid.
 - `V_REF = 100 · PX_PER_M · DT` = kecepatan puncak F1 di skala ini (±360 km/j).
@@ -110,6 +119,8 @@ nol untuk kecepatan).
 | `offset` | 18/20 | 1,40 lap | sudah cukup untuk sebagian besar seed |
 | `offset,heading` | 17/20 | 1,44 lap | tidak lebih baik dari offset saja |
 | `offset,heading,speed` | **20/20** | **1,75 lap** | **default sekarang** |
+| + `curvature` | 15/20 | 1,61 lap | **lebih cepat saat berhasil** (112,9 km/j, sampai 2,4 lap) tapi 5 seed macet di hairpin ±0,25–0,52 lap |
+| + `slip` (π/6) | 20/20 | 1,72 lap | tidak menambah kecepatan (95,4 vs 97,7 km/j) |
 | + `lookNear` | 15/20 | 1,64 lap | lebih cepat saat berhasil (~110–143 km/j), tapi lebih rapuh |
 | + `lookNear,lookFar` | 1/5 | ≤0,43 lap | ditolak, lihat di bawah |
 
@@ -125,6 +136,17 @@ Kesimpulan yang dipakai:
 4. Setiap input tambahan harus membayar dirinya sendiri. Dengan hanya 4
    evaluasi per generasi, satu dimensi yang berkorelasi lebih sering
    memperlambat konvergensi daripada menambah kemampuan.
+5. `curvature` dan `slip` sudah diukur dan **tidak dipakai** (`on: false`).
+   `curvature` memperlihatkan pola yang sama dengan `lookNear`: saat berhasil
+   mobilnya jauh lebih cepat (rata-rata 112,9 km/j, terbaik 136,6, sampai 2,4
+   lap), tetapi 5/20 seed tetap macet di hairpin ±0,25–0,52 lap. Artinya
+   hambatannya eksplorasi, bukan informasi tikungan. `slip` netral
+   (20/20 lap, kecepatan tidak naik).
+
+Sweep tuning (seeds 1–5, pembanding `curvAhead = 18` yang lolos 4/5):
+`curvAhead = 12` → 3/5, `curvAhead = 24` → 2/5. Untuk `slip`, `slipNorm = π/6`
+(20/20 seed penuh) mengalahkan π/4 (19/20) dan π/2 (4/5 seed). Angka lengkap
+bisa direproduksi dengan `CURV_AHEAD`/`SLIP_NORM` di harness.
 
 ## Otak
 
@@ -217,7 +239,9 @@ Checklist:
 
 Contoh sensor baru (jarak ke dinding terdekat kiri/kanan) sengaja **tidak**
 disertakan karena belum diukur; menambahkannya tanpa data akan mengulang
-kesalahan `lookFar`.
+kesalahan `lookFar`. `curvature` dan `slip` sekarang jadi contoh lengkap:
+implementasi ada di `IMPL` dengan entri `on: false`, plus baris hasil di tabel
+ablasi dan tabel hasil negatif.
 
 ## Hasil negatif yang tercatat
 
@@ -232,12 +256,18 @@ Jangan mengulang percobaan ini tanpa alasan baru:
 | Posisi absolut `x,y` atau indeks checkpoint | Membocorkan jawaban dan overfit ke satu `TRACK_STR`. |
 | Penalti waktu / penalti keluar aspal yang diskalakan sisa jarak | Membuat mobil yang diam lebih baik daripada mobil yang maju lalu keluar. Berbeda dengan shaping per langkah di atas yang dikalikan kecepatan (nol saat diam) dan tetap berada di bawah jarak. |
 | Reward shaping dense (speed/slip/edge/checkpoint) dengan bobot besar | 17/20 seed lap (macet di hairpin) pada kombinasi penuh. Dalam satuan poin, bobot besar mendominasi jarak dan merusak fase penemuan. |
+| `curvature` (arah + tajam tikungan 18 titik ke depan) | 15/20 seed lap, 1,61 lap. Saat berhasil mobilnya **jauh lebih cepat** (112,9 km/j, terbaik 136,6, sampai 2,4 lap), tetapi 5 seed macet di hairpin ±0,25–0,52 lap. Sweep `curvAhead` 12/24 lebih buruk (3/5, 2/5). Informasi tikungan tidak mengatasi local optimum eksplorasi. |
+| `slip` bertanda (sudut slip lateral) | 20/20 seed lap tetapi di bawah baseline: 1,72 lap / 95,4 km/j (baseline 1,75 / 97,7). `slipNorm` π/4 → 19/20, π/2 → 4/5 seed. |
+| `curvature` menggantikan `heading` (`offset,speed,curvature`) | 19/20 seed lap, 1,48 lap / 84,2 km/j. Membuang `heading` tidak dibayar oleh `curvature`. |
 
 ## Cara mengukur
 
 ```bash
 node tools/headless.js 300 1
 SENSORS=offset,heading,speed,lookNear node tools/headless.js 300 1
+SENSORS=offset,heading,speed,curvature node tools/headless.js 300 1
+CURV_AHEAD=24 SENSORS=offset,heading,speed,curvature node tools/headless.js 300 1
+SLIP_NORM=0.7854 SENSORS=offset,heading,speed,slip node tools/headless.js 300 1
 W_SLIP=0.1 W_CP=2 node tools/headless.js 300 1          # reward shaping
 CURRICULUM=on node tools/headless.js 300 1              # jadwal bonus kecepatan
 SENSORS=none node tools/headless.js 300 1        # baseline tanpa sensor

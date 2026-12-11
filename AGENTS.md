@@ -155,8 +155,11 @@ sinkron.
 - Sensor aktif: `offset` (simpangan lateral), `heading` (selisih arah vs trek),
   `speed` (kecepatan ternormalisasi). `lookNear` (titik pandang 14 titik di depan)
   tersedia tapi **mati** karena 20 seed × 300 gen: 3 sensor = 20/20 seed lap,
-  +lookNear = 15/20 (lebih cepat saat berhasil, lebih rapuh). Rumus dan tabel ablasi
-  lengkap di `docs/AI-ARCHITECTURE.md`.
+  +lookNear = 15/20 (lebih cepat saat berhasil, lebih rapuh). `curvature` (arah +
+  tajam tikungan 18 titik di depan) dan `slip` (sudut slip lateral bertanda) juga
+  tersedia tapi **mati**: curvature 15/20 seed lap (112,9 km/j saat berhasil, tapi
+  5 seed macet di hairpin) dan slip 20/20 tapi lebih lambat dari baseline (95,4 vs
+  97,7 km/j). Rumus dan tabel ablasi lengkap di `docs/AI-ARCHITECTURE.md`.
 - Menambah sensor: (1) entri `SENSOR_SPEC`, (2) implementasi `{ n, read }` di
   `IMPL` (`js/sensors.js`), (3) normalisasi ke ±1 di dalam sensor, (4) **bump
   `SAVE_KEY`**, (5) ukur **≥20 seed × 300 gen** sebelum `on: true`. Sensor yang tidak
@@ -356,10 +359,10 @@ rata-rata jarak terbaik 1,75 lap, kecepatan lap 25 gen terakhir rata-rata 97,7 k
 eksperimen: `SENSORS=none node tools/headless.js 300 1`.
 
 Override eksperimen lewat env: `SENSORS` (mis. `offset,heading` atau
-`offset,heading,speed,lookNear`), `LOOK_NEAR`, `MUT_RATE`, `SIGMAS`, `SIGMAS_AFTER`,
-`MIGRATE`, `XOVER`, `IMMIGRANT`, `RESTART_GENS`, `RESTART_N`, `MAX_STEPS`, `START_V`,
-`NHID`, `POP`, `TRACK_W`, `MU_G`, `W_SPEED`, `W_SLIP`, `W_EDGE`, `W_CP`,
-`CURRICULUM=on|off`. `TRACE=<gen>` mencetak hasil tiap mobil per generasi.
+`offset,heading,speed,lookNear`), `LOOK_NEAR`, `CURV_AHEAD`, `SLIP_NORM`, `MUT_RATE`,
+`SIGMAS`, `SIGMAS_AFTER`, `MIGRATE`, `XOVER`, `IMMIGRANT`, `RESTART_GENS`, `RESTART_N`,
+`MAX_STEPS`, `START_V`, `NHID`, `POP`, `TRACK_W`, `MU_G`, `W_SPEED`, `W_SLIP`, `W_EDGE`,
+`W_CP`, `CURRICULUM=on|off`. `TRACE=<gen>` mencetak hasil tiap mobil per generasi.
 `SENSORS` menghitung ulang `NIN`/`NW`; jangan mengganti `NIN` langsung. Reward
 shaping diukur dengan `W_SLIP=0.1 W_CP=2 node tools/headless.js 300 1` (bobot
 lain 0), lalu bandingkan jarak/kecepatan dengan baseline.
