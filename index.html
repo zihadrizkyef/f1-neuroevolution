@@ -68,7 +68,7 @@
     <div class="reward">
       <h2>Aturan saat ini</h2>
       <ul>
-        <li><b>Tiga sensor.</b> Otak membaca simpangan dari garis tengah, selisih arah mobil vs arah trek, dan kecepatan. Semua dinormalisasi ke −1…1. Sensor titik pandang di depan sudah diuji tapi masih opsional (belum stabil); detail dan hasil ukurnya di <code>docs/AI-ARCHITECTURE.md</code>.</li>
+        <li><b>Lima sensor.</b> Otak membaca simpangan dari garis tengah, selisih arah mobil vs arah trek, kecepatan, arah + tajam tikungan 18 titik di depan (<b>curvature</b>), dan sudut slip lateral bertanda (<b>slip</b>). Semua dinormalisasi ke −1…1. Sensor titik pandang di depan tetap opsional dan mati; detail dan hasil ukurnya di <code>docs/AI-ARCHITECTURE.md</code>.</li>
         <li><b>Reward shaping sudah ada, tapi sedang mati.</b> Skor mobil bisa ditambah bonus kecepatan, penalti slip, penalti tepi, dan bonus checkpoint. Uji 20 seed × 300 generasi menunjukkan belum ada kombinasi yang mengalahkan jarak murni, jadi bobotnya 0 dan <b>Skor</b> = <b>Jarak</b>. Rumus dan hasil ukurnya di <code>docs/AI-ARCHITECTURE.md</code>.</li>
         <li><b>Seleksi = skor (fitness).</b> Tiap generasi, otak dengan skor tertinggi yang dipertahankan. Angka <b>Skor</b> di kartu mobil adalah metrik yang dipakai evolusi; <b>Jarak</b> hanya jarak sepanjang garis tengah.</li>
         <li><b>Keluar aspal = mobil berhenti.</b> Bukan penalti poin — episode mobil itu berakhir, jadi tetap ada dorongan untuk bertahan di trek.</li>

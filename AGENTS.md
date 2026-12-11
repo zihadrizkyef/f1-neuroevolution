@@ -10,8 +10,9 @@ build step, dependency, atau test framework. Aplikasi dipecah per tanggung jawab
 folder `js/`, tetapi semuanya tetap **classic script** (`<script src>`, bukan ES module)
 supaya halaman tetap bisa dibuka langsung dengan double-click `index.html`.
 
-**Status sekarang: sensor dasar sudah masuk (NIN = 3, NW = 74).** Otak membaca
-simpangan dari garis tengah, selisih arah mobil vs trek, dan kecepatan. Fitness
+**Status sekarang: lima sensor aktif (NIN = 5, NW = 98).** Otak membaca
+simpangan dari garis tengah, selisih arah mobil vs trek, kecepatan, arah + tajam
+tikungan di depan, dan sudut slip lateral. Fitness
 seleksi = jarak + reward shaping opsional (blok `FIT`: bonus kecepatan, penalti
 slip, penalti tepi, bonus checkpoint), tetapi **bobot default 0** karena 20 seed ×
 300 gen belum ada kombinasi yang mengalahkan jarak murni. Checkpoint/lap tetap
@@ -29,7 +30,7 @@ daftar koordinat.
 - `python -m http.server 8000` lalu buka `http://127.0.0.1:8000/`.
 
 Tidak perlu instalasi apa pun. Progres latihan disimpan di `localStorage`
-(key `racing-ai-brain-v11`: populasi berikutnya, otak juara, dan elit tiap slot);
+(key `racing-ai-brain-v12`: populasi berikutnya, otak juara, dan elit tiap slot);
 tombol **Reset** menghapusnya. Snapshot otak juga bisa di-commit ke
 `data/brains.js` supaya laptop lain memakai otak yang sama (lihat bagian
 **Berbagi otak antar laptop**).
@@ -145,7 +146,7 @@ sinkron.
    script hanya mengambil `<path d="...">` pertama.
 
 ### Otak, sensor & checkpoint
-- Topologi ada di `js/config.js`: **3→12→2** (`NIN/NHID/NOUT/NW`), `NW = 74`.
+- Topologi ada di `js/config.js`: **5→12→2** (`NIN/NHID/NOUT/NW`), `NW = 98`.
   Layout bobot di `forward()` (`js/brain.js`) harus cocok dengan
   `NW = NIN*NHID + NHID + NHID*NOUT + NOUT`.
 - **`NIN` dihitung, jangan ditulis manual.** `SENSOR_SPEC` di `js/config.js` adalah
@@ -153,13 +154,14 @@ sinkron.
   Σ n`. Urutan entri = urutan input. `js/sensors.js` memvalidasi spec ↔ implementasi
   saat load dan melempar error bila tidak cocok.
 - Sensor aktif: `offset` (simpangan lateral), `heading` (selisih arah vs trek),
-  `speed` (kecepatan ternormalisasi). `lookNear` (titik pandang 14 titik di depan)
-  tersedia tapi **mati** karena 20 seed × 300 gen: 3 sensor = 20/20 seed lap,
-  +lookNear = 15/20 (lebih cepat saat berhasil, lebih rapuh). `curvature` (arah +
-  tajam tikungan 18 titik di depan) dan `slip` (sudut slip lateral bertanda) juga
-  tersedia tapi **mati**: curvature 15/20 seed lap (112,9 km/j saat berhasil, tapi
-  5 seed macet di hairpin) dan slip 20/20 tapi lebih lambat dari baseline (95,4 vs
-  97,7 km/j). Rumus dan tabel ablasi lengkap di `docs/AI-ARCHITECTURE.md`.
+  `speed` (kecepatan ternormalisasi), `curvature` (arah + tajam tikungan 18 titik di
+  depan), `slip` (sudut slip lateral bertanda). Ablasi 20 seed × 300 gen: +curvature
+  sendirian 15/20 seed lap (112,9 km/j saat berhasil, tapi 5 seed macet di hairpin),
+  +slip sendirian 20/20 tapi 95,4 km/j (di bawah baseline 97,7). Kombinasi keduanya
+  dinyalakan atas permintaan untuk diuji di browser; ukur ulang bila ingin menjadikan
+  ini default. `lookNear` (titik pandang 14 titik di depan) tetap **mati**:
+  3 sensor = 20/20 seed lap, +lookNear = 15/20. Rumus dan tabel ablasi lengkap di
+  `docs/AI-ARCHITECTURE.md`.
 - Menambah sensor: (1) entri `SENSOR_SPEC`, (2) implementasi `{ n, read }` di
   `IMPL` (`js/sensors.js`), (3) normalisasi ke ±1 di dalam sensor, (4) **bump
   `SAVE_KEY`**, (5) ukur **≥20 seed × 300 gen** sebelum `on: true`. Sensor yang tidak
@@ -266,7 +268,7 @@ sinkron.
   `champ`, `champFit`, `champSlot`, `champStarted`.
 - **Bobot disimpan presisi penuh (`Array.from(b)`), jangan dibulatkan.** Selisih kecil
   akibat `toFixed` cukup untuk membalik perilaku otak setelah reload.
-- `SAVE_KEY` sekarang `racing-ai-brain-v11` (skala fitness ber-shaping; NW tetap 74).
+- `SAVE_KEY` sekarang `racing-ai-brain-v12` (lima sensor aktif; NW = 98).
   Naikkan setiap kali `NIN`/topologi atau skala fitness berubah. `load()` juga menolak
   otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
 - Snapshot membawa field `key`. `applySaved()` menerima snapshot tanpa `key`/key lain
@@ -285,7 +287,7 @@ sinkron.
 - Urutan pemilihan di `load()`: snapshot dengan **gen lebih tinggi** menang; bila
   seri, `localStorage` menang (latihan lokal tidak ditimpa). Snapshot dengan `NW`/`POP`
   beda diabaikan diam-diam, jadi aman bila `SAVE_KEY` di-bump nanti.
-- **Reset** menulis penanda `racing-ai-brain-v11-skip-bundle` berisi gen snapshot yang
+- **Reset** menulis penanda `racing-ai-brain-v12-skip-bundle` berisi gen snapshot yang
   dilewati, supaya reload setelah Reset tetap mulai gen 1. Snapshot baru dengan gen
   berbeda tetap dimuat.
 - `download()` memakai `snapshot()` yang sama dengan `save()`, jadi daftar field tidak

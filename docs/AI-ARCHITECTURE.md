@@ -5,7 +5,7 @@ keputusan, dan bagaimana keputusan itu diseleksi dari generasi ke generasi.
 Semua angka sumber ada di `js/config.js`; dokumen ini menjelaskan **mengapa**
 angkanya begitu dan **cara mengubahnya dengan aman**.
 
-Ringkas: **sensor → MLP 3→12→2 → gas/setir → fisika → jarak (+ shaping) → evolusi.**
+Ringkas: **sensor → MLP 5→12→2 → gas/setir → fisika → jarak (+ shaping) → evolusi.**
 Fitness bisa ditambah bonus kecepatan, penalti slip/tepi, dan bonus checkpoint
 (blok `FIT`), tetapi **bobot default 0**: 20 seed × 300 generasi belum menunjukkan
 kombinasi yang mengalahkan jarak murni. Lihat bagian "Fitness ber-shaping".
@@ -15,14 +15,14 @@ kombinasi yang mengalahkan jarak murni. Lihat bagian "Fitness ber-shaping".
 ```
                    ┌──────────────────────────────────────────────┐
                    │              RA.Sensors.read(car)            │
-                   │  offset · heading · speed · [curvature] ·     │
-                   │  [slip] · [lookNear]                          │
+                   │  offset · heading · speed · curvature ·       │
+                   │  slip · [lookNear]                            │
                    └───────────────────┬──────────────────────────┘
                                        │ Float32Array(NIN), [-1..1]
                                        ▼
                    ┌──────────────────────────────────────────────┐
                    │        RA.Brain.forward(brain, x)            │
-                   │        3 → 12 tanh → 2 tanh                  │
+                   │        5 → 12 tanh → 2 tanh                  │
                    └───────────────────┬──────────────────────────┘
                                        │ out[0], out[1]
                                        ▼
@@ -75,8 +75,8 @@ RA.Sensors.read(car) → Float32Array(NIN)
 | `offset` | ✅ | 1 | simpangan lateral dari garis tengah | `cross(t, car−cl[i]) / (TRACK_W/2)` |
 | `heading` | ✅ | 1 | selisih arah hidung vs arah trek | `atan2(cross(t,h), dot(t,h)) / (π/2)` |
 | `speed` | ✅ | 1 | kecepatan / kecepatan puncak | `|v| / V_REF` |
-| `curvature` | ⬜ opsional | 1 | arah + tajam tikungan di depan | `bend(t_now, t_ahead)` (pembagi π) |
-| `slip` | ⬜ opsional | 1 | sudut slip lateral bertanda | `atan2(vy, vx) / slipNorm` |
+| `curvature` | ✅ | 1 | arah + tajam tikungan di depan | `bend(t_now, t_ahead)` (pembagi π) |
+| `slip` | ✅ | 1 | sudut slip lateral bertanda | `atan2(vy, vx) / slipNorm` |
 | `lookNear` | ⬜ opsional | 1 | arah titik trek 14 titik di depan | `atan2(cross(h,d), dot(h,d)) / (π/2)` |
 
 Keterangan:
@@ -118,7 +118,7 @@ nol untuk kecepatan).
 | tanpa sensor | 0/20 | 0,20 lap | baseline, tidak mungkin lap |
 | `offset` | 18/20 | 1,40 lap | sudah cukup untuk sebagian besar seed |
 | `offset,heading` | 17/20 | 1,44 lap | tidak lebih baik dari offset saja |
-| `offset,heading,speed` | **20/20** | **1,75 lap** | **default sekarang** |
+| `offset,heading,speed` | **20/20** | **1,75 lap** | baseline 3 sensor |
 | + `curvature` | 15/20 | 1,61 lap | **lebih cepat saat berhasil** (112,9 km/j, sampai 2,4 lap) tapi 5 seed macet di hairpin ±0,25–0,52 lap |
 | + `slip` (π/6) | 20/20 | 1,72 lap | tidak menambah kecepatan (95,4 vs 97,7 km/j) |
 | + `lookNear` | 15/20 | 1,64 lap | lebih cepat saat berhasil (~110–143 km/j), tapi lebih rapuh |
@@ -136,12 +136,12 @@ Kesimpulan yang dipakai:
 4. Setiap input tambahan harus membayar dirinya sendiri. Dengan hanya 4
    evaluasi per generasi, satu dimensi yang berkorelasi lebih sering
    memperlambat konvergensi daripada menambah kemampuan.
-5. `curvature` dan `slip` sudah diukur dan **tidak dipakai** (`on: false`).
-   `curvature` memperlihatkan pola yang sama dengan `lookNear`: saat berhasil
-   mobilnya jauh lebih cepat (rata-rata 112,9 km/j, terbaik 136,6, sampai 2,4
-   lap), tetapi 5/20 seed tetap macet di hairpin ±0,25–0,52 lap. Artinya
-   hambatannya eksplorasi, bukan informasi tikungan. `slip` netral
-   (20/20 lap, kecepatan tidak naik).
+5. `curvature` dan `slip` sudah diukur; saat ini keduanya **dinyalakan** untuk
+   uji di browser, padahal masing-masing tidak mengalahkan baseline 3 sensor:
+   `curvature` memperlihatkan pola seperti `lookNear` — saat berhasil mobilnya
+   jauh lebih cepat (rata-rata 112,9 km/j, terbaik 136,6, sampai 2,4 lap), tetapi
+   5/20 seed macet di hairpin ±0,25–0,52 lap; `slip` netral (20/20 lap, 95,4 vs
+   97,7 km/j). Matikan kembali bila uji browser tidak menunjukkan perbaikan.
 
 Sweep tuning (seeds 1–5, pembanding `curvAhead = 18` yang lolos 4/5):
 `curvAhead = 12` → 3/5, `curvAhead = 24` → 2/5. Untuk `slip`, `slipNorm = π/6`
@@ -154,8 +154,8 @@ MLP sederhana dengan bobot flat (`Float32Array`):
 
 ```
 NIN → NHID (tanh) → NOUT (tanh)
- 3  →  12          →  2
-NW = NIN·NHID + NHID + NHID·NOUT + NOUT = 3·12 + 12 + 24 + 2 = 74
+ 5  →  12          →  2
+NW = NIN·NHID + NHID + NHID·NOUT + NOUT = 5·12 + 12 + 24 + 2 = 98
 ```
 
 - `out[0]` = gas/rem **bertanda** (`+` gas, `−` rem). Satu sinyal, bukan dua
@@ -240,7 +240,7 @@ Checklist:
 Contoh sensor baru (jarak ke dinding terdekat kiri/kanan) sengaja **tidak**
 disertakan karena belum diukur; menambahkannya tanpa data akan mengulang
 kesalahan `lookFar`. `curvature` dan `slip` sekarang jadi contoh lengkap:
-implementasi ada di `IMPL` dengan entri `on: false`, plus baris hasil di tabel
+implementasi ada di `IMPL`, entri `SENSOR_SPEC`, plus baris hasil di tabel
 ablasi dan tabel hasil negatif.
 
 ## Hasil negatif yang tercatat

@@ -78,8 +78,8 @@ const SENSOR_SPEC = [
   { id: 'offset',    n: 1, on: true },   // simpangan lateral dari garis tengah
   { id: 'heading',   n: 1, on: true },   // selisih arah mobil vs arah trek
   { id: 'speed',     n: 1, on: true },   // kecepatan / kecepatan puncak
-  { id: 'curvature', n: 1, on: false },  // arah + tajam tikungan di depan (uji ablasi)
-  { id: 'slip',      n: 1, on: false },  // sudut slip lateral bertanda (uji ablasi)
+  { id: 'curvature', n: 1, on: true },   // arah + tajam tikungan di depan (uji ablasi)
+  { id: 'slip',      n: 1, on: true },   // sudut slip lateral bertanda (uji ablasi)
   { id: 'lookNear',  n: 1, on: false }   // arah titik trek di depan (uji: tidak stabil)
 ];
 
@@ -167,7 +167,7 @@ const CURRICULUM = {
 
 // v11: fitness ber-shaping (jarak + bonus/penalti). Skala fitness berubah,
 // jadi slotBest/champFit v10 tidak dibandingkan lagi.
-const SAVE_KEY = 'racing-ai-brain-v11';
+const SAVE_KEY = 'racing-ai-brain-v12';
 
 RA.CFG = {
   W, H,
