@@ -102,11 +102,12 @@ button.on { background: #1d4ed8; border-color: #2563eb; color: #fff; }
 .sep { width: 1px; height: 20px; background: #212a35; margin: 0 3px; }
 .ctrl .lbl { color: var(--muted); }
 
-/* ── HUD per mobil: daftar menurun di kolom kiri ── */
+/* ── HUD per mobil: kisi 2 kolom di sisi kiri (16 mobil) ── */
 .huds {
   flex: 0 0 auto;
-  width: clamp(252px, 22vw, 340px);
-  display: flex; flex-direction: column; gap: 10px;
+  width: clamp(460px, 36vw, 620px);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px; align-content: start;
   min-height: 0;
 }
 /* Kartu tidak boleh dipencet oleh kolom. */

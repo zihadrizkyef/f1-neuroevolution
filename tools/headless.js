@@ -107,6 +107,9 @@ if (process.env.POP) {
   } else {
     C.SIGMAS_AFTER = Array.from({ length: n }, (_, i) => (i ? +(.01 * i).toFixed(2) : 0));
   }
+  C.SIGMAS_ADAPT = Array.from({ length: n }, (_, i) => (i ? +(.08 + .01 * i).toFixed(2) : 0));
+  while (C.COLORS.length < n) C.COLORS.push('#94a3b8');
+  while (C.NAMES.length < n) C.NAMES.push('Mobil ' + (C.NAMES.length + 1));
 }
 if (process.env.TRACK_W) global.RA.CFG.TRACK_W = Number(process.env.TRACK_W);
 if (process.env.NHID) {

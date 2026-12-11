@@ -108,20 +108,24 @@ const NHID = 12, NOUT = 2;
 const NW = NIN * NHID + NHID + NHID * NOUT + NOUT;
 
 // ── populasi ──
-const POP = 4;
+// 16 mobil: 20 seed × 300 gen → 19/20 seed lap, 121 km/j (POP 4: 13/20, 105 km/j).
+const POP = 16;
 const MAX_STEPS = 5200;
 // generasi juga berakhir kalau tidak ada mobil yang maju sama sekali selama
 // sekian langkah (mis. mobil berputar-putar di tempat).
 const STALL_STEPS = 420;
 
-const COLORS = ['#ef4444', '#38bdf8', '#fbbf24', '#a78bfa'];
-const NAMES = ['Merah', 'Biru', 'Kuning', 'Ungu'];
+const COLORS = ['#ef4444', '#38bdf8', '#fbbf24', '#a78bfa', '#34d399', '#fb7185', '#e879f9', '#f97316',
+                '#22d3ee', '#a3e635', '#f472b6', '#60a5fa', '#facc15', '#c084fc', '#2dd4bf', '#fdba74'];
+const NAMES = ['Merah', 'Biru', 'Kuning', 'Ungu', 'Hijau', 'Merah Muda', 'Magenta', 'Oranye',
+               'Sian', 'Lime', 'Pink', 'Biru Muda', 'Emas', 'Lavender', 'Toska', 'Peach'];
 
 // ── evolusi: fase penemuan + fase juara ──
 // Struktur evolusi tidak berubah; hanya skor seleksinya sekarang jarak tempuh.
-const SIGMAS = [.18, .28, .38, .50];       // besar mutasi saat masih mencari lap pertama
-const SIGMAS_AFTER = [.05, .02, .04, .08];
-const SIGMAS_ADAPT = [0, .10, .12, .16];
+// Nilai per slot sama dengan default harness headless untuk POP=16 (yang diukur).
+const SIGMAS = Array.from({ length: POP }, (_, i) => +(.10 + i * .04).toFixed(2));       // mutasi saat mencari lap pertama
+const SIGMAS_AFTER = Array.from({ length: POP }, (_, i) => (i ? +(.01 * i).toFixed(2) : 0));
+const SIGMAS_ADAPT = Array.from({ length: POP }, (_, i) => (i ? +(.08 + .01 * i).toFixed(2) : 0));
 const MUT_RATE = .38;                      // peluang tiap bobot ikut termutasi
 const XOVER = .35;                         // peluang anak penjelajah = kawin silang dua elit
 const MIGRATE = .35;                       // peluang anak mulai dari otak juara
@@ -170,7 +174,7 @@ const CURRICULUM = {
 
 // v11: fitness ber-shaping (jarak + bonus/penalti). Skala fitness berubah,
 // jadi slotBest/champFit v10 tidak dibandingkan lagi.
-const SAVE_KEY = 'racing-ai-brain-v12';
+const SAVE_KEY = 'racing-ai-brain-v13';
 
 RA.CFG = {
   W, H,

@@ -1,6 +1,6 @@
 # Arsitektur AI
 
-Dokumen ini menjelaskan bagaimana keempat mobil "melihat" trek, mengambil
+Dokumen ini menjelaskan bagaimana mobil-mobil "melihat" trek, mengambil
 keputusan, dan bagaimana keputusan itu diseleksi dari generasi ke generasi.
 Semua angka sumber ada di `js/config.js`; dokumen ini menjelaskan **mengapa**
 angkanya begitu dan **cara mengubahnya dengan aman**.
@@ -314,3 +314,13 @@ yang berhasil, tetapi mengurangi jumlah seed yang bisa lap. Membuang `offset`
 merusak total. `cornerDist` (jarak + arah tikungan ≥30° dalam 60 titik) tetap
 `on: false`. Dengan 4 evaluasi/generasi, hambatan utamanya adalah kapasitas
 pencarian, bukan kurangnya informasi.
+
+## Ukuran populasi (20 seed × 300 gen)
+
+| POP | Seed lap | Jarak terbaik | Lap 25 gen terakhir |
+|---|---|---|---|
+| 4 | 13/20 | 1,42 lap | 104,6 km/j |
+| **16** (default) | **19/20** | **2,10 lap** | **121,4 km/j** |
+
+Lebih banyak evaluasi per generasi adalah perbaikan terbesar sejauh ini;
+cocok dengan kesimpulan ablasi cornering bahwa hambatannya kapasitas pencarian.

@@ -4,7 +4,7 @@ Panduan kerja untuk agent di repo ini. Baca dulu sebelum mengubah kode.
 
 ## Ringkasan
 
-Demo satu halaman: **4 mobil F1 otonom belajar menyusuri sirkuit** dengan evolusi
+Demo satu halaman: **16 mobil F1 otonom belajar menyusuri sirkuit** dengan evolusi
 (penjelajahan per mobil + juara elit yang tidak pernah dihapus). Tidak ada server wajib,
 build step, dependency, atau test framework. Aplikasi dipecah per tanggung jawab di
 folder `js/`, tetapi semuanya tetap **classic script** (`<script src>`, bukan ES module)
@@ -30,7 +30,7 @@ daftar koordinat.
 - `python -m http.server 8000` lalu buka `http://127.0.0.1:8000/`.
 
 Tidak perlu instalasi apa pun. Progres latihan disimpan di `localStorage`
-(key `racing-ai-brain-v12`: populasi berikutnya, otak juara, dan elit tiap slot);
+(key `racing-ai-brain-v13`: populasi berikutnya, otak juara, dan elit tiap slot);
 tombol **Reset** menghapusnya. Snapshot otak juga bisa di-commit ke
 `data/brains.js` supaya laptop lain memakai otak yang sama (lihat bagian
 **Berbagi otak antar laptop**).
@@ -237,10 +237,10 @@ sinkron.
   `js/config.js`); skala turun = nilai lama lebih tinggi dari yang bisa dicapai.
 
 ### Evolusi (dua fase)
-- `POP = 4`. `COLORS`/`NAMES`/`SIGMAS`/`SIGMAS_AFTER`/`SIGMAS_ADAPT` harus sepanjang
+- `POP = 16` (20 seed × 300 gen: 19/20 seed lap, 121 km/j; POP 4 hanya 13/20, 105 km/j). Nilai SIGMAS per slot dihitung dari rumus yang sama dengan harness. `COLORS`/`NAMES`/`SIGMAS`/`SIGMAS_AFTER`/`SIGMAS_ADAPT` harus sepanjang
   `POP` (headless mengisi default bila `POP` dioverride).
 - **Fase penemuan** (belum ada mobil yang menyelesaikan lap pada generasi berjalan):
-  keempat mobil menjelajah sendiri-sendiri. `evolve()` menyimpan
+  ke-16 mobil menjelajah sendiri-sendiri. `evolve()` menyimpan
   `bestBrains[i]`/`slotBest[i]` bila fit naik dan menaikkan `slotStall[i]` bila tidak.
   Anak = `mutate(base, MUT_RATE, SIGMAS[i] * boost)` dengan
   `boost = min(2, 1 + slotStall[i]/30)`; `base` bisa berganti ke `champBrain` dengan
@@ -268,7 +268,7 @@ sinkron.
   `champ`, `champFit`, `champSlot`, `champStarted`.
 - **Bobot disimpan presisi penuh (`Array.from(b)`), jangan dibulatkan.** Selisih kecil
   akibat `toFixed` cukup untuk membalik perilaku otak setelah reload.
-- `SAVE_KEY` sekarang `racing-ai-brain-v12` (lima sensor aktif; NW = 98).
+- `SAVE_KEY` sekarang `racing-ai-brain-v13` (lima sensor aktif; NW = 98; POP = 16).
   Naikkan setiap kali `NIN`/topologi atau skala fitness berubah. `load()` juga menolak
   otak dengan panjang `NW` berbeda dan format `brains` harus berisi `POP` array.
 - Snapshot membawa field `key`. `applySaved()` menerima snapshot tanpa `key`/key lain
@@ -287,7 +287,7 @@ sinkron.
 - Urutan pemilihan di `load()`: snapshot dengan **gen lebih tinggi** menang; bila
   seri, `localStorage` menang (latihan lokal tidak ditimpa). Snapshot dengan `NW`/`POP`
   beda diabaikan diam-diam, jadi aman bila `SAVE_KEY` di-bump nanti.
-- **Reset** menulis penanda `racing-ai-brain-v12-skip-bundle` berisi gen snapshot yang
+- **Reset** menulis penanda `racing-ai-brain-v13-skip-bundle` berisi gen snapshot yang
   dilewati, supaya reload setelah Reset tetap mulai gen 1. Snapshot baru dengan gen
   berbeda tetap dimuat.
 - `download()` memakai `snapshot()` yang sama dengan `save()`, jadi daftar field tidak

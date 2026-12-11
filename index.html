@@ -11,7 +11,7 @@
   <header class="topbar">
     <div class="brand">
       <h1>Racing AI</h1>
-      <span class="sub">4 mobil · 1 lintasan · otaknya belajar sendiri</span>
+      <span class="sub">16 mobil · 1 lintasan · otaknya belajar sendiri</span>
     </div>
     <div class="global">
       <div class="gstat"><div class="k">Generasi</div><div class="v" id="hGen">1</div></div>
@@ -78,7 +78,7 @@
         <li><b>Reward shaping sudah ada, tapi sedang mati.</b> Skor mobil bisa ditambah bonus kecepatan, penalti slip, penalti tepi, dan bonus checkpoint. Uji 20 seed × 300 generasi menunjukkan belum ada kombinasi yang mengalahkan jarak murni, jadi bobotnya 0 dan <b>Skor</b> = <b>Jarak</b>. Rumus dan hasil ukurnya di <code>docs/AI-ARCHITECTURE.md</code>.</li>
         <li><b>Seleksi = skor (fitness).</b> Tiap generasi, otak dengan skor tertinggi yang dipertahankan. Angka <b>Skor</b> di kartu mobil adalah metrik yang dipakai evolusi; <b>Jarak</b> hanya jarak sepanjang garis tengah.</li>
         <li><b>Keluar aspal = mobil berhenti.</b> Bukan penalti poin — episode mobil itu berakhir, jadi tetap ada dorongan untuk bertahan di trek.</li>
-        <li>Sebelum ada lap, keempat mobil menjelajah sendiri. Setelah ada lap, satu mobil selalu menjalankan juara tanpa mutasi dan mobil lain bermutasi kecil dari juara/elit slotnya. Babak berakhir saat semua keluar aspal, macet, atau langkah habis.</li>
+        <li>Sebelum ada lap, ke-16 mobil menjelajah sendiri. Setelah ada lap, satu mobil selalu menjalankan juara tanpa mutasi dan mobil lain bermutasi kecil dari juara/elit slotnya. Babak berakhir saat semua keluar aspal, macet, atau langkah habis.</li>
       </ul>
     </div>
   </div>

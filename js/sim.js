@@ -287,7 +287,7 @@ function evolve() {
 
   S.gen++;
 
-  // Fase penemuan: sebelum ada mobil yang menyelesaikan satu lap, keempat garis
+  // Fase penemuan: sebelum ada mobil yang menyelesaikan satu lap, semua garis
   // menjelajah sendiri-sendiri.
   const champMode = S.champStarted && S.champBrain;
   const brains = [];
