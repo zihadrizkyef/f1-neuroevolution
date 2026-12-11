@@ -24,32 +24,37 @@
     </div>
   </header>
 
-  <div class="stage">
-    <canvas id="c" width="960" height="640"></canvas>
+  <div class="layout">
+    <!-- Kartu status tiap mobil diisi otomatis oleh js/main.js.
+         Lebar: kolom kiri (daftar ke bawah). Sempit: pindah ke bawah trek. -->
+    <section class="huds" id="huds" aria-label="Status tiap mobil"></section>
+
+    <div class="view">
+      <div class="stage">
+        <canvas id="c" width="960" height="640"></canvas>
+      </div>
+
+      <div class="ctrl">
+        <button id="bPause">⏸ Pause</button>
+        <span class="sep"></span>
+        <span class="lbl">Kecepatan</span>
+        <button class="spd" data-s="1">1×</button>
+        <button class="spd on" data-s="4">4×</button>
+        <button class="spd" data-s="10">10×</button>
+        <button class="spd" data-s="25">25×</button>
+        <button class="spd" data-s="50">50×</button>
+        <button class="spd" data-s="100">100×</button>
+        <span class="sep"></span>
+        <button id="bReset">Reset</button>
+        <span class="sep"></span>
+        <button id="bExport" title="Unduh snapshot otak untuk data/brains.js">⬇ Unduh otak</button>
+        <button id="bImport" title="Muat otak dari file brains.js">⬆ Impor otak</button>
+        <input type="file" id="bImportFile" accept=".js,.json,application/json,text/javascript" hidden>
+      </div>
+
+      <div class="save" id="shareNote" hidden></div>
+    </div>
   </div>
-
-  <div class="ctrl">
-    <button id="bPause">⏸ Pause</button>
-    <span class="sep"></span>
-    <span class="lbl">Kecepatan</span>
-    <button class="spd" data-s="1">1×</button>
-    <button class="spd on" data-s="4">4×</button>
-    <button class="spd" data-s="10">10×</button>
-    <button class="spd" data-s="25">25×</button>
-    <button class="spd" data-s="50">50×</button>
-    <button class="spd" data-s="100">100×</button>
-    <span class="sep"></span>
-    <button id="bReset">Reset</button>
-    <span class="sep"></span>
-    <button id="bExport" title="Unduh snapshot otak untuk data/brains.js">⬇ Unduh otak</button>
-    <button id="bImport" title="Muat otak dari file brains.js">⬆ Impor otak</button>
-    <input type="file" id="bImportFile" accept=".js,.json,application/json,text/javascript" hidden>
-  </div>
-
-  <div class="save" id="shareNote" hidden></div>
-
-  <!-- Kartu status tiap mobil diisi otomatis oleh js/main.js -->
-  <section class="huds" id="huds" aria-label="Status tiap mobil"></section>
 
   <div class="docs">
     <div class="note">

@@ -304,6 +304,13 @@ sinkron.
 - HUD per mobil **dibangun dinamis** oleh `main.js` ke dalam `#huds` dari
   `COLORS`/`NAMES` (`POP` kartu `.car-card`, nilai dicari lewat `[data-f=...]`).
   Jangan menduplikasi markup kartu di `index.html`.
+- Tata letak ada di `css/style.css`. `.layout` = dua kolom: `.huds` (kartu menurun) di
+  kiri, `.view` (trek `.stage` + `.ctrl` + `#shareNote`) di kanan. Di layar ≤880px arah
+  kolom dibalik lewat `.view { order: -1 }` sehingga **trek di atas, HUD di bawah**, dan
+  `#huds` kembali jadi kisi kartu. `.docs` (teks penjelasan) selalu di bawah `.layout`.
+  `.wrap` memakai `min-height: 100vh`, **bukan `height: 100vh`**, supaya di jendela
+  pendek halaman menggulir alih-alih memotong kartu HUD atau menimpa teks; kartu diberi
+  `flex: 0 0 auto` agar tidak dipencet kolom.
 - Tiap kartu menampilkan `Lap Terbaik`, `Lap Sekarang`, `Lap Terakhir`, `Jarak`,
   `Skor` (`car.fit` = metrik seleksi), `Sektor` (`car.cpPtr`), dan `Km/j`. Kartu diberi
   class `.lead` untuk pemimpin skor live, `.dead` saat mobil keluar, dan `.flash` saat
