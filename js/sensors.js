@@ -19,8 +19,8 @@
 (function (RA) {
 "use strict";
 
-const { ACTIVE_SENSORS, SENSOR_TUNE, NIN, TRACK_W, V_REF, ANG_NORM } = RA.CFG;
-const { cl, N } = RA.Track;
+const { ACTIVE_SENSORS, SENSOR_TUNE, NIN, TRACK_W, V_REF, ANG_NORM, TRACK_ID_NORM } = RA.CFG;
+const { cl, N, CORNERS } = RA.Track;
 const { clamp } = RA.util;
 
 const HALF_W = TRACK_W / 2;
@@ -139,6 +139,35 @@ const IMPL = {
     n: 1,
     read(c, car, out, o) {
       out[o] = lookBearing(car, SENSOR_TUNE.lookNear);
+    }
+  },
+
+  // Identitas sirkuit (TRACK_ID ternormalisasi). Konstan untuk satu trek,
+  // jadi tidak memberi informasi baru sampai ada latihan multi-trek.
+  trackName: {
+    n: 1,
+    read(c, car, out, o) {
+      out[o] = TRACK_ID_NORM;
+    }
+  },
+
+  // Nomor belokan terdekat (1..K) dipetakan ke (-1, 1]: K=8 → no 1 = -0,75,
+  // no 8 = +1. Membantu otak membedakan tikungan; sudut/kecepatan tetap dibaca
+  // curvature/speed. Jarak cyclic memakai N supaya tidak ada diskontinuitas
+  // di seberang garis start.
+  cornerNo: {
+    n: 1,
+    read(c, car, out, o) {
+      const K = CORNERS.length;
+      if (!K) { out[o] = 0; return; }
+      const at = car.idx | 0;
+      let best = CORNERS[0], bestD = Infinity;
+      for (let k = 0; k < K; k++) {
+        const d0 = Math.abs(CORNERS[k].idx - at);
+        const d = Math.min(d0, N - d0);
+        if (d < bestD) { bestD = d; best = CORNERS[k]; }
+      }
+      out[o] = (best.no / K) * 2 - 1;
     }
   }
 };

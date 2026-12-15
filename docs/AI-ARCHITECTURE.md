@@ -79,6 +79,9 @@ RA.Sensors.read(car) → Float32Array(NIN)
 | `curvature` | ✅ | 1 | arah + tajam tikungan di depan | `bend(t_now, t_ahead)` (pembagi π) |
 | `slip` | ✅ | 1 | sudut slip lateral bertanda | `atan2(vy, vx) / slipNorm` |
 | `lookNear` | ⬜ opsional | 1 | arah titik trek 14 titik di depan | `atan2(cross(h,d), dot(h,d)) / (π/2)` |
+| `cornerDist` | ⬜ opsional | 1 | arah + jarak tikungan ≥30° berikutnya | `sign(bend) · (1 − j/cornerScan)` |
+| `trackName` | ⬜ opsional | 1 | identitas sirkuit (`TRACK_ID`) | `clamp(TRACK_ID / 8, −1, 1)` (konstan) |
+| `cornerNo` | ⬜ opsional | 1 | nomor belokan terdekat, 1…K | `2·no/K − 1` |
 
 Keterangan:
 
@@ -95,6 +98,17 @@ Keterangan:
 - `V_REF = 100 · PX_PER_M · DT` = kecepatan puncak F1 di skala ini (±360 km/j).
 - `ANG_NORM = π/2`: sudut 90° dipetakan ke 1. Cukup resolusi untuk sudut kecil
   dan tidak pernah melampaui ±1.
+- `trackName` = identitas trek. Dengan satu sirkuit nilainya konstan, sehingga
+  **tidak membawa informasi baru** bagi MLP (setara bias). Nilainya dipakai
+  sebagai fondasi bila latihan multi-trek ditambahkan; dua trek akan memberi
+  dua nilai berbeda yang bisa dibedakan otak.
+- `cornerNo` memakai daftar `RA.Track.CORNERS` yang dihitung sekali saat load:
+  arah trek dibandingkan pada jendela ±`cornerDetectWin` titik; perubahan
+  ≥ `cornerNoAng` (20°) ditandai, deteksi berurutan dalam `cornerMerge` titik
+  digabung, lalu belokan dinomori 1…K dari garis start. Sensor mencari nomor
+  belokan terdekat memakai jarak cyclic (`min(d, N−d)`), jadi tidak ada lompatan
+  di seberang start/finish. Nilainya diskrit (1…K), bukan sudut; informasi sudut
+  dan jarak tetap dari `curvature` / `cornerDist`.
 
 ### Normalisasi & tanda
 
@@ -264,18 +278,29 @@ implementasi ada di `IMPL`, entri `SENSOR_SPEC`, plus baris hasil di tabel
 ablasi dan tabel hasil negatif.
 
 `trackName` dan `cornerNo` mengikuti checklist yang sama sampai titik 2 saja:
-entri + implementasi sudah ada, tetapi keduanya sengaja **`on: false`** dan
-belum ada tabel ablasi 20 seed. `cornerNo` mengubah NIN jadi 7 dan NW jadi 134
-bila dinyalakan, jadi wajib bump `SAVE_KEY` bersamaan dengan pengaktifan.
-Sebelum itu, jalankan:
+entri + implementasi sudah ada, tetapi keduanya sengaja **`on: false`**. Kalau
+dua-duanya dinyalakan, NIN naik 5 → 7 dan NW 98 → 122; wajib bump `SAVE_KEY`
+bersamaan dengan pengaktifan. Jalankan dulu:
 
 ```
 SENSORS=offset,heading,speed,curvature,slip,trackName,cornerNo node tools/headless.js 300 <seed>
 ```
 
-(di PowerShell: `$env:SENSORS='...'; node ...`). Bandingkan dengan baseline
-`node tools/headless.js 300 <seed>` pada ≥20 seed. Hasil awal satu seed memberi
-2,09 lap vs baseline ±1,75, tetapi itu belum cukup untuk menyimpulkan.
+(di PowerShell: `$env:SENSORS='...'; node ...`) lalu bandingkan dengan baseline
+`node tools/headless.js 300 <seed>` pada ≥20 seed.
+
+Hasil awal (belum 20 seed, jadi belum cukup untuk keputusan final):
+
+| Konfigurasi | Seed | Jarak terbaik (lap) | Seed bisa lap |
+|---|---|---|---|
+| baseline 5 sensor | 1–3 | 2,11 / 2,03 / 2,30 | 3/3 |
+| + `trackName` + `cornerNo` | 1–5 | 2,09 / 2,22 / 1,89 / 0,43 / 2,24 | 4/5 (seed 4 macet total) |
+
+Kombinasi tujuh input **lebih buruk** pada sampel ini: satu seed tidak pernah
+lap dan yang lain bangun lap lebih lambat (gen 158/258 vs baseline 78–114).
+Sesuai pola ablasi sebelumnya, menambah input saat hanya ada 4 evaluasi/generasi
+memperbesar ruang pencarian tanpa informasi yang bisa dipakai. Karena itu
+keduanya tetap mati; belum diukur mana dari keduanya yang paling merugikan.
 
 ## Hasil negatif yang tercatat
 
@@ -303,6 +328,8 @@ SENSORS=offset,heading,speed,curvature node tools/headless.js 300 1
 CURV_AHEAD=24 SENSORS=offset,heading,speed,curvature node tools/headless.js 300 1
 SLIP_NORM=0.7854 SENSORS=offset,heading,speed,slip node tools/headless.js 300 1
 W_SLIP=0.1 W_CP=2 node tools/headless.js 300 1          # reward shaping
+W_GAS=0.1 node tools/headless.js 300 1                  # bonus gas (bobot default 0.01)
+GAS_CURV_T0=0 node tools/headless.js 300 1              # gas juga di tikungan (uji)
 CURRICULUM=on node tools/headless.js 300 1              # jadwal bonus kecepatan
 SENSORS=none node tools/headless.js 300 1        # baseline tanpa sensor
 LOOK_NEAR=11 node tools/headless.js 300 1        # ubah jarak pandang

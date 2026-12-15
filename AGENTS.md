@@ -42,8 +42,8 @@ tombol **Reset** menghapusnya. Snapshot otak juga bisa di-commit ke
 |---|---|
 | `index.html` | Markup HUD/kontrol/teks penjelasan + urutan `<script>`. Tidak ada logika. |
 | `css/style.css` | Seluruh style halaman. |
-| `js/config.js` | Semua konstanta (kanvas, lintasan, checkpoint, `SENSOR_SPEC`/`ACTIVE_SENSORS`/`SENSOR_TUNE`, topologi otak, fisika, populasi, evolusi, bobot `FIT`/`CURRICULUM`, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
-| `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `LEN`/`PT_PX`, `CP`, `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
+| `js/config.js` | Semua konstanta (kanvas, lintasan + `TRACK_NAME`/`TRACK_ID`, checkpoint, `SENSOR_SPEC`/`ACTIVE_SENSORS`/`SENSOR_TUNE`, topologi otak, fisika, populasi, evolusi, bobot `FIT`/`CURRICULUM`, `SAVE_KEY`) + `clamp`/`gauss`. Dimuat pertama. |
+| `js/track.js` | Parse `TRACK_STR` → `cl`, `N`, `LEN`/`PT_PX`, `CP`, `CORNERS` (belokan ternomor untuk `cornerNo`), `trackPath`, grid occupancy, `isTrack`, `nearestIdx`. |
 | `js/sensors.js` | `RA.Sensors.read(car)` → vektor input otak + `RA.Sensors.measure(car)` → telemetri offset/heading/speed untuk fitness. Katalog `IMPL` + validasi spec↔implementasi. **Tidak mengubah state.** |
 | `js/brain.js` | MLP `NIN→NHID→NOUT`: `random`, `forward`, `mutate`, `crossover`. |
 | `js/car.js` | Fisika mobil (bicycle model + friction circle), bekas ban, deteksi keluar aspal. Memanggil `RA.Sensors.read` lalu `RA.Brain.forward`. |
@@ -161,7 +161,8 @@ sinkron.
   +slip sendirian 20/20 tapi 95,4 km/j (di bawah baseline 97,7). Kombinasi keduanya
   dinyalakan atas permintaan untuk diuji di browser; ukur ulang bila ingin menjadikan
   ini default. `lookNear` (titik pandang 14 titik di depan) tetap **mati**:
-  3 sensor = 20/20 seed lap, +lookNear = 15/20. Rumus dan tabel ablasi lengkap di
+  3 sensor = 20/20 seed lap, +lookNear = 15/20. Sensor `cornerDist`, `trackName`,
+  dan `cornerNo` juga **mati** (belum diukur 20 seed). Rumus dan tabel ablasi lengkap di
   `docs/AI-ARCHITECTURE.md`.
 - Menambah sensor: (1) entri `SENSOR_SPEC`, (2) implementasi `{ n, read }` di
   `IMPL` (`js/sensors.js`), (3) normalisasi ke ±1 di dalam sensor, (4) **bump
